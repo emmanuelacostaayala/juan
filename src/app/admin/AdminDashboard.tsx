@@ -182,17 +182,22 @@ export default function AdminDashboard({
       <header className="admin__top">
         <div>
           <p className="admin__hello">Sesión: <strong>{email}</strong></p>
-          <h1 className="admin__title">Newsletter</h1>
+          <h1 className="admin__title">Panel</h1>
         </div>
         <div className="admin__top-actions">
-          {/* Enlace normal (recarga completa) para que la web arranque en modo edición. */}
-          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-          <a className="admin__edit-site" href="/?editar=1">Editar la web</a>
           <form action={logoutAdmin}>
             <button className="admin__logout" type="submit">Cerrar sesión</button>
           </form>
         </div>
       </header>
+
+      <section className="admin__site">
+        <div>
+          <h2 className="admin__h2">La web</h2>
+          <p className="admin__site-desc">Cambia textos, fotos y vídeos directamente sobre la página.</p>
+        </div>
+        <a className="admin__edit-site" href="/admin/editor">Editar la web →</a>
+      </section>
 
       <section className="admin__stats">
         <div className="admin__stat">
@@ -517,6 +522,25 @@ export default function AdminDashboard({
           transition: background 180ms var(--ease-out);
         }
         .admin__edit-site:hover { background: #408cff; }
+        .admin__site {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 1rem;
+          flex-wrap: wrap;
+          padding: 1.25rem 1.5rem;
+          margin-bottom: 2rem;
+          border: 1px solid rgba(0,0,0,0.12);
+          border-radius: var(--radius-sm);
+        }
+        .admin__site-desc {
+          margin-top: 0.25rem;
+          opacity: 0.7;
+          font-size: var(--fs-14, 0.875rem);
+        }
+        .admin__site .admin__edit-site {
+          padding: 0.75rem 1.25rem;
+        }
         .admin__stats {
           display: grid;
           grid-template-columns: repeat(2, 1fr);

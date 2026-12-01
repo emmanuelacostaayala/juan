@@ -13,6 +13,7 @@ export function proxy(req: NextRequest) {
   if (!token) {
     const url = req.nextUrl.clone();
     url.pathname = "/admin/login";
+    url.search = pathname === "/admin/editor" ? "?next=editor" : "";
     return NextResponse.redirect(url);
   }
   return NextResponse.next();

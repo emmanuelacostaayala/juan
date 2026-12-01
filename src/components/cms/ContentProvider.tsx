@@ -62,7 +62,7 @@ export default function ContentProvider({
       .then((ok) => {
         if (cancelled) return;
         if (ok) setEditing(true);
-        else window.location.href = "/admin/login";
+        else window.location.href = "/admin/login?next=editor";
       })
       .catch(() => {});
     return () => {
