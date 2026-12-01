@@ -2,26 +2,44 @@
 
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { images } from "@/lib/assets";
+import {
+  EditableText,
+  EditableImageButton,
+  EditableValueButton,
+  useEditableImage,
+  youtubeId,
+} from "@/components/cms/Editable";
+import { useSiteContent } from "@/components/cms/ContentProvider";
 
 const EASE = [0.16, 1, 0.3, 1] as const;
 const YT_ID = "AMHMpkYypsA";
 
 export default function Hero() {
   const [playing, setPlaying] = useState(false);
+  const mediaRef = useRef<HTMLDivElement | null>(null);
+  const videoRef = useRef<HTMLDivElement | null>(null);
+  const { get, editing } = useSiteContent();
+  const { src: heroImg } = useEditableImage("hero.foto", images.heroPool);
+  // En móvil (vertical) hay otra foto; si se cambia la principal y no la de
+  // móvil, se usa la nueva también en móvil.
+  const heroImgMobile =
+    get("hero.foto-movil") ?? (get("hero.foto") ? heroImg : "/photos/hero-portrait.jpg");
+  const ytId = get("hero.video-youtube") ?? YT_ID;
 
   return (
     <section className="home-hero">
-      <div className="home-hero__media" aria-hidden="true">
+      <div className="home-hero__media" aria-hidden="true" ref={mediaRef}>
+        <EditableImageButton id="hero.foto" fallback={images.heroPool} target={mediaRef} label="foto de fondo" />
         <picture>
           <source
             media="(orientation: portrait)"
-            srcSet="/photos/hero-portrait.jpg"
+            srcSet={heroImgMobile}
           />
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={images.heroPool}
+            src={heroImg}
             alt=""
             className="home-hero__img"
             fetchPriority="high"
@@ -38,13 +56,11 @@ export default function Hero() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.9, ease: EASE, delay: 0.3 }}
         >
-          <p className="home-hero__quote-text">
-            &ldquo;Lidero desde la integridad, la visión y la convicción de
-            que los grandes sueños se construyen paso a paso, con valores y
-            equipo.&rdquo;
-          </p>
+          <p className="home-hero__quote-text"><EditableText id="hero.cita" label="Cita">
+            {"“Lidero desde la integridad, la visión y la convicción de que los grandes sueños se construyen paso a paso, con valores y equipo.”"}
+          </EditableText></p>
           <Link href="/#sobre-mi" className="home-hero__link">
-            Conoce mi visión
+            <EditableText id="hero.enlace" multiline={false} label="Botón">Conoce mi visión</EditableText>
           </Link>
         </motion.blockquote>
 
@@ -55,25 +71,30 @@ export default function Hero() {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.9, ease: EASE, delay: 0.55 }}
         >
-          <div className="home-hero__video-frame">
+          <div className="home-hero__video-frame" ref={videoRef}>
+            <EditableValueButton
+              id="hero.video-youtube"
+              fallback={YT_ID}
+              target={videoRef}
+              label="Cambiar vídeo"
+              question="Pega el enlace del vídeo de YouTube:"
+              parse={youtubeId}
+            />
             {playing ? (
               <iframe
                 className="home-hero__iframe"
-                src={`https://www.youtube.com/embed/${YT_ID}?autoplay=1&rel=0&modestbranding=1`}
+                src={`https://www.youtube.com/embed/${ytId}?autoplay=1&rel=0&modestbranding=1`}
                 title="Juan Andrés Romero — CEO Larimar City"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
               />
             ) : (
-              <button
-                type="button"
-                className="home-hero__play-wrap"
-                onClick={() => setPlaying(true)}
-                aria-label="Reproducir vídeo de presentación"
-              >
+              editing ? (
+                // En modo edición no es un botón, para poder escribir encima.
+                <div className="home-hero__play-wrap">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={`https://i.ytimg.com/vi/${YT_ID}/hqdefault.jpg`}
+                  src={`https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`}
                   alt="Juan Andrés Romero — vídeo de presentación"
                   className="home-hero__video-img"
                   loading="eager"
@@ -84,10 +105,35 @@ export default function Hero() {
                   </svg>
                 </span>
                 <span className="home-hero__video-label">
-                  <span>Juan Andrés Romero</span>
-                  <span className="home-hero__video-badge">CEO Larimar City</span>
+                  <span><EditableText id="hero.video-nombre" multiline={false}>Juan Andrés Romero</EditableText></span>
+                  <span className="home-hero__video-badge"><EditableText id="hero.video-cargo" multiline={false}>CEO Larimar City</EditableText></span>
+                </span>
+                </div>
+              ) : (
+              <button
+                type="button"
+                className="home-hero__play-wrap"
+                onClick={() => setPlaying(true)}
+                aria-label="Reproducir vídeo de presentación"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={`https://i.ytimg.com/vi/${ytId}/hqdefault.jpg`}
+                  alt="Juan Andrés Romero — vídeo de presentación"
+                  className="home-hero__video-img"
+                  loading="eager"
+                />
+                <span className="home-hero__play" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" width="18" height="18">
+                    <path d="M8 5v14l11-7z" fill="currentColor" />
+                  </svg>
+                </span>
+                <span className="home-hero__video-label">
+                  <span><EditableText id="hero.video-nombre" multiline={false}>Juan Andrés Romero</EditableText></span>
+                  <span className="home-hero__video-badge"><EditableText id="hero.video-cargo" multiline={false}>CEO Larimar City</EditableText></span>
                 </span>
               </button>
+              )
             )}
           </div>
         </motion.aside>

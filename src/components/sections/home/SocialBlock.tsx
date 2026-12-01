@@ -1,6 +1,9 @@
 "use client";
 
+import { useRef } from "react";
 import { Reveal } from "@/lib/motion";
+import { EditableText, EditableValueButton } from "@/components/cms/Editable";
+import { useSiteContent } from "@/components/cms/ContentProvider";
 
 type Social = {
   key: string;
@@ -109,29 +112,41 @@ const SOCIALS: Social[] = [
   },
 ];
 
+
 export default function SocialBlock() {
+  const { get } = useSiteContent();
+  // Una referencia por tarjeta, para colocar el botón «Cambiar enlace».
+  const refs = useRef<Record<string, { current: HTMLLIElement | null }>>({});
+  const refFor = (key: string) => (refs.current[key] ??= { current: null });
   return (
     <section id="redes" className="socials section--deep">
       <div className="container">
         <Reveal>
           <header className="socials__head">
-            <p className="uppercase-tag socials__tag">Redes sociales</p>
-            <h2 className="socials__title">
-              Síguelo donde<br />pasan las cosas.
-            </h2>
-            <p className="socials__sub">
-              Cada canal tiene un propósito distinto. Elige el formato que
-              prefieras y únete a la conversación.
-            </p>
+            <p className="uppercase-tag socials__tag"><EditableText id="redes.etiqueta" multiline={false}>Redes sociales</EditableText></p>
+            <h2 className="socials__title"><EditableText id="redes.titulo">
+              {"Síguelo donde\npasan las cosas."}
+            </EditableText></h2>
+            <p className="socials__sub"><EditableText id="redes.texto">
+              {"Cada canal tiene un propósito distinto. Elige el formato que prefieras y únete a la conversación."}
+            </EditableText></p>
           </header>
         </Reveal>
 
         <ul className="socials__grid">
           {SOCIALS.map((s, i) => (
             <Reveal key={s.key} delay={0.04 * i}>
-              <li className="socials__card">
+              <li className="socials__card" ref={refFor(s.key)}>
+                <EditableValueButton
+                  id={`redes.${s.key}-enlace`}
+                  fallback={s.href}
+                  target={refFor(s.key)}
+                  label="Cambiar enlace"
+                  question={`Pega el enlace de ${s.platform}:`}
+                  parse={(v) => (/^https?:\/\/\S+$/.test(v.trim()) ? v.trim() : null)}
+                />
                 <a
-                  href={s.href}
+                  href={get(`redes.${s.key}-enlace`) ?? s.href}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="socials__link"
@@ -141,10 +156,10 @@ export default function SocialBlock() {
                     {s.icon}
                   </span>
                   <span className="socials__platform">{s.platform}</span>
-                  <span className="socials__handle">{s.handle}</span>
-                  <p className="socials__hook">{s.hook}</p>
+                  <span className="socials__handle"><EditableText id={`redes.${s.key}-usuario`} multiline={false}>{s.handle}</EditableText></span>
+                  <p className="socials__hook"><EditableText id={`redes.${s.key}-texto`}>{s.hook}</EditableText></p>
                   <span className="socials__cta">
-                    {s.cta}
+                    <EditableText id={`redes.${s.key}-boton`} multiline={false}>{s.cta}</EditableText>
                     <svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true">
                       <path
                         d="M5 12h14m-5-5 5 5-5 5"
@@ -162,6 +177,7 @@ export default function SocialBlock() {
           ))}
         </ul>
       </div>
+
 
       <style jsx>{`
         .socials {

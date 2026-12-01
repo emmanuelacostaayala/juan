@@ -1,8 +1,11 @@
 "use client";
 
+import { EditableText } from "@/components/cms/Editable";
+
 import { useState } from "react";
 import { Reveal, Stagger, fadeUp } from "@/lib/motion";
 import { motion, AnimatePresence } from "framer-motion";
+import { useSiteContent } from "@/components/cms/ContentProvider";
 
 const FAQS = [
   {
@@ -31,27 +34,26 @@ const EASE: [number, number, number, number] = [0.16, 1, 0.3, 1];
 
 export default function Faqs() {
   const [open, setOpen] = useState<number | null>(null);
+  // En modo edición se ven todas las respuestas abiertas para poder escribir.
+  const { editing } = useSiteContent();
 
   return (
     <section className="faqs section">
       <div className="container faqs__wrap">
         <Reveal className="faqs__head">
-          <p className="uppercase-tag faqs__tag">FAQs</p>
-          <h2 className="faqs__title">Preguntas<br />frecuentes.</h2>
+          <p className="uppercase-tag faqs__tag"><EditableText id="faqs.etiqueta" multiline={false}>FAQs</EditableText></p>
+          <h2 className="faqs__title"><EditableText id="faqs.titulo">{"Preguntas\nfrecuentes."}</EditableText></h2>
         </Reveal>
 
         <Stagger>
           <ul className="faqs__list">
           {FAQS.map((item, i) => {
-            const isOpen = open === i;
+            const isOpen = editing || open === i;
             return (
               <motion.li key={item.q} variants={fadeUp} className="faqs__item">
-                <button
-                  className="faqs__q"
-                  aria-expanded={isOpen}
-                  onClick={() => setOpen(isOpen ? null : i)}
-                >
-                  <span>{item.q}</span>
+                {editing ? (
+                  <div className="faqs__q">
+                  <span><EditableText id={`faqs.${i + 1}-pregunta`}>{item.q}</EditableText></span>
                   <motion.span
                     className="faqs__icon"
                     animate={{ rotate: isOpen ? 45 : 0 }}
@@ -60,7 +62,24 @@ export default function Faqs() {
                   >
                     +
                   </motion.span>
-                </button>
+                  </div>
+                ) : (
+                  <button
+                    className="faqs__q"
+                    aria-expanded={isOpen}
+                    onClick={() => setOpen(isOpen ? null : i)}
+                  >
+                  <span><EditableText id={`faqs.${i + 1}-pregunta`}>{item.q}</EditableText></span>
+                  <motion.span
+                    className="faqs__icon"
+                    animate={{ rotate: isOpen ? 45 : 0 }}
+                    transition={{ duration: 0.25, ease: EASE }}
+                    aria-hidden="true"
+                  >
+                    +
+                  </motion.span>
+                  </button>
+                )}
                 <AnimatePresence initial={false}>
                   {isOpen && (
                     <motion.div
@@ -71,7 +90,7 @@ export default function Faqs() {
                       transition={{ duration: 0.3, ease: EASE }}
                       style={{ overflow: "hidden" }}
                     >
-                      <p className="faqs__a">{item.a}</p>
+                      <p className="faqs__a"><EditableText id={`faqs.${i + 1}-respuesta`}>{item.a}</EditableText></p>
                     </motion.div>
                   )}
                 </AnimatePresence>

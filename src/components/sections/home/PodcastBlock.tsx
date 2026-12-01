@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { EditableText, EditableNextImage } from "@/components/cms/Editable";
+
 import { Reveal } from "@/lib/motion";
 
 const YOUTUBE_URL = "https://youtube.com/@proximamentepodcast?si=zrACi4EgJD7SAwlH";
@@ -34,7 +35,7 @@ export default function PodcastBlock() {
       <div className="container podcast__grid">
         <div className="podcast__copy">
           <Reveal>
-            <p className="uppercase-tag podcast__tag">Podcast</p>
+            <p className="uppercase-tag podcast__tag"><EditableText id="podcast.etiqueta" multiline={false}>Podcast</EditableText></p>
           </Reveal>
 
           <Reveal delay={0.05}>
@@ -45,7 +46,9 @@ export default function PodcastBlock() {
               className="podcast__cover-link"
               aria-label="Ir al show de Próxima Mente en Spotify"
             >
-              <Image
+              <EditableNextImage
+                id="podcast.portada"
+                label="portada"
                 src="/brand/proxima-mente-cover.jpg"
                 alt="Próxima Mente — podcast"
                 width={300}
@@ -57,15 +60,13 @@ export default function PodcastBlock() {
           </Reveal>
 
           <Reveal delay={0.08}>
-            <h2 className="podcast__title">Próxima Mente.</h2>
+            <h2 className="podcast__title"><EditableText id="podcast.titulo">Próxima Mente.</EditableText></h2>
           </Reveal>
 
           <Reveal delay={0.1}>
-            <p className="podcast__lead">
-              Conversaciones sobre arquitectura, empresa y la construcción de
-              legado. Voces que están dando forma al territorio y a las
-              ciudades del mañana.
-            </p>
+            <p className="podcast__lead"><EditableText id="podcast.texto">
+              {"Conversaciones sobre arquitectura, empresa y la construcción de legado. Voces que están dando forma al territorio y a las ciudades del mañana."}
+            </EditableText></p>
           </Reveal>
 
           <Reveal delay={0.15}>
@@ -76,7 +77,7 @@ export default function PodcastBlock() {
                 rel="noopener noreferrer"
                 className="podcast__cta podcast__cta--spotify"
               >
-                <span>Escuchar en Spotify</span>
+                <span><EditableText id="podcast.boton-spotify" multiline={false}>Escuchar en Spotify</EditableText></span>
                 <ArrowOut />
               </a>
               <a
@@ -85,7 +86,7 @@ export default function PodcastBlock() {
                 rel="noopener noreferrer"
                 className="podcast__cta podcast__cta--ghost"
               >
-                <span>Ver en YouTube</span>
+                <span><EditableText id="podcast.boton-youtube" multiline={false}>Ver en YouTube</EditableText></span>
                 <ArrowOut />
               </a>
             </div>

@@ -184,9 +184,14 @@ export default function AdminDashboard({
           <p className="admin__hello">Sesión: <strong>{email}</strong></p>
           <h1 className="admin__title">Newsletter</h1>
         </div>
-        <form action={logoutAdmin}>
-          <button className="admin__logout" type="submit">Cerrar sesión</button>
-        </form>
+        <div className="admin__top-actions">
+          {/* Enlace normal (recarga completa) para que la web arranque en modo edición. */}
+          {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+          <a className="admin__edit-site" href="/?editar=1">Editar la web</a>
+          <form action={logoutAdmin}>
+            <button className="admin__logout" type="submit">Cerrar sesión</button>
+          </form>
+        </div>
       </header>
 
       <section className="admin__stats">
@@ -495,6 +500,23 @@ export default function AdminDashboard({
           transition: background 180ms var(--ease-out);
         }
         .admin__logout:hover { background: rgba(0,0,0,0.05); }
+        .admin__top-actions {
+          display: flex;
+          align-items: center;
+          gap: 0.75rem;
+        }
+        .admin__edit-site {
+          background: #111;
+          color: #fff;
+          padding: 0.5rem 1rem;
+          border-radius: var(--radius-sm);
+          font-size: var(--fs-13);
+          letter-spacing: 0.04em;
+          text-transform: uppercase;
+          text-decoration: none;
+          transition: background 180ms var(--ease-out);
+        }
+        .admin__edit-site:hover { background: #408cff; }
         .admin__stats {
           display: grid;
           grid-template-columns: repeat(2, 1fr);

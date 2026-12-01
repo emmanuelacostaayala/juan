@@ -1,7 +1,8 @@
 "use client";
 
+import { EditableText, EditableNextImage } from "@/components/cms/Editable";
+
 import { useActionState, useState } from "react";
-import Image from "next/image";
 import { images } from "@/lib/assets";
 import { submitContact, type ContactState } from "@/app/actions/contact";
 
@@ -18,7 +19,9 @@ export default function ContactSection() {
     <section id="contacto" className="contacto">
       <div className="contacto__grid">
         <aside className="contacto__aside">
-          <Image
+          <EditableNextImage
+            id="contacto.foto"
+            label="foto"
             src={images.portraitSunset}
             alt=""
             fill
@@ -28,23 +31,20 @@ export default function ContactSection() {
           />
           <div className="contacto__aside-overlay" aria-hidden="true" />
           <blockquote className="contacto__quote">
-            <p>
-              &ldquo;Lidero desde la integridad, la visión y la convicción de
-              que los grandes sueños se construyen paso a paso, con valores y
-              equipo.&rdquo;
-            </p>
-            <footer>Juan Andrés Romero</footer>
+            <p><EditableText id="contacto.cita">
+              {"“Lidero desde la integridad, la visión y la convicción de que los grandes sueños se construyen paso a paso, con valores y equipo.”"}
+            </EditableText></p>
+            <footer><EditableText id="contacto.cita-autor" multiline={false}>Juan Andrés Romero</EditableText></footer>
           </blockquote>
         </aside>
 
         <div className="contacto__form-wrap">
           <header className="contacto__head">
-            <p className="uppercase-tag contacto__tag">Contacto</p>
-            <h2 className="contacto__title">Contáctanos.</h2>
-            <p className="contacto__sub">
-              Cuéntame en qué estás trabajando — prensa, instituciones o
-              colaboraciones, todo es bienvenido.
-            </p>
+            <p className="uppercase-tag contacto__tag"><EditableText id="contacto.etiqueta" multiline={false}>Contacto</EditableText></p>
+            <h2 className="contacto__title"><EditableText id="contacto.titulo">Contáctanos.</EditableText></h2>
+            <p className="contacto__sub"><EditableText id="contacto.texto">
+              {"Cuéntame en qué estás trabajando — prensa, instituciones o colaboraciones, todo es bienvenido."}
+            </EditableText></p>
           </header>
 
           <div role="tablist" aria-label="Tipo de contacto" className="contacto__tabs">

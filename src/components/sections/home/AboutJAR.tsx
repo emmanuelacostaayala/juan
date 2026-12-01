@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { EditableText, EditableNextImage } from "@/components/cms/Editable";
+
 import { images } from "@/lib/assets";
 import { Reveal, slideLeft } from "@/lib/motion";
 import GradientSquare from "@/components/GradientSquare";
@@ -34,7 +35,9 @@ export default function AboutJAR() {
       <div className="container about__grid">
         <Reveal variants={slideLeft}>
           <div className="about__visual-wrap">
-            <Image
+            <EditableNextImage
+              id="sobre-mi.foto"
+              label="foto"
               src={images.portraitTallNavy}
               alt="Juan Andrés Romero — retrato"
               fill
@@ -47,25 +50,22 @@ export default function AboutJAR() {
 
         <div className="about__copy">
           <Reveal>
-            <p className="uppercase-tag about__tag">Sobre mí</p>
+            <p className="uppercase-tag about__tag"><EditableText id="sobre-mi.etiqueta" multiline={false}>Sobre mí</EditableText></p>
           </Reveal>
           <Reveal delay={0.05}>
-            <h2 className="about__title">
+            <h2 className="about__title"><EditableText id="sobre-mi.titulo">
               Soy Juan Andrés Romero, presidente de CLERHP y creador de Larimar City.
-            </h2>
+            </EditableText></h2>
           </Reveal>
           <Reveal delay={0.12}>
-            <p className="about__lead">
+            <p className="about__lead"><EditableText id="sobre-mi.entradilla">
               Mi propósito es construir proyectos que transformen territorios y generen impacto real.
-            </p>
+            </EditableText></p>
           </Reveal>
           <Reveal delay={0.18}>
-            <p className="about__body">
-              Arquitecto, empresario y presidente de CLERHP. Llevo más de tres
-              décadas convirtiendo visiones en infraestructuras que perduran.
-              Lidero desde la integridad, la visión y la convicción de que los
-              grandes sueños se construyen paso a paso, con valores y equipo.
-            </p>
+            <p className="about__body"><EditableText id="sobre-mi.texto">
+              {"Arquitecto, empresario y presidente de CLERHP. Llevo más de tres décadas convirtiendo visiones en infraestructuras que perduran. Lidero desde la integridad, la visión y la convicción de que los grandes sueños se construyen paso a paso, con valores y equipo."}
+            </EditableText></p>
           </Reveal>
         </div>
       </div>
@@ -73,8 +73,8 @@ export default function AboutJAR() {
       <div className="container about__values">
         <Reveal>
           <header className="about__values-head">
-            <p className="uppercase-tag about__values-tag">Principios</p>
-            <h3 className="about__values-title">Lo que guía cada proyecto.</h3>
+            <p className="uppercase-tag about__values-tag"><EditableText id="sobre-mi.principios-etiqueta" multiline={false}>Principios</EditableText></p>
+            <h3 className="about__values-title"><EditableText id="sobre-mi.principios-titulo">Lo que guía cada proyecto.</EditableText></h3>
           </header>
         </Reveal>
         <ul className="about__values-grid">
@@ -82,8 +82,8 @@ export default function AboutJAR() {
             <Reveal key={v.n} delay={0.05 * i}>
               <li className="about__values-item">
                 <GradientSquare size={14} />
-                <h4 className="about__values-item-title">{v.title}</h4>
-                <p className="about__values-item-body">{v.body}</p>
+                <h4 className="about__values-item-title"><EditableText id={`sobre-mi.principio-${v.n}-titulo`}>{v.title}</EditableText></h4>
+                <p className="about__values-item-body"><EditableText id={`sobre-mi.principio-${v.n}-texto`}>{v.body}</EditableText></p>
               </li>
             </Reveal>
           ))}
