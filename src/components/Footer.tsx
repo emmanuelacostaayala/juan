@@ -1,5 +1,7 @@
 "use client";
 
+import { EditableText } from "@/components/cms/Editable";
+
 import Image from "next/image";
 import Link from "next/link";
 
@@ -112,7 +114,7 @@ export default function Footer() {
 
           <div className="site-footer__bottom">
             <p>© {new Date().getFullYear()} Juan Andrés Romero. Todos los derechos reservados.</p>
-            <p>Construyendo futuro, creando legado.</p>
+            <p><EditableText id="pie.lema" multiline={false}>Construyendo futuro, creando legado.</EditableText></p>
           </div>
         </div>
       </section>

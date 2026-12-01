@@ -52,7 +52,8 @@ export async function POST(req: NextRequest) {
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)+/g, "")
     .slice(0, 60) || "image";
-  const path = `newsletter/${Date.now()}-${safeBase}.${ext}`;
+  const folder = form.get("folder") === "web" ? "web" : "newsletter";
+  const path = `${folder}/${Date.now()}-${safeBase}.${ext}`;
 
   try {
     const blob = await put(path, file, {

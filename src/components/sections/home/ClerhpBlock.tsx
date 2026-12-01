@@ -1,5 +1,7 @@
 "use client";
 
+import { EditableText } from "@/components/cms/Editable";
+
 import { Reveal, Stagger, fadeUp } from "@/lib/motion";
 import { motion } from "framer-motion";
 import GradientSquare from "@/components/GradientSquare";
@@ -31,9 +33,9 @@ export default function ClerhpBlock() {
       <div className="container">
         <Reveal>
           <div className="clerhp__head">
-            <p className="uppercase-tag clerhp__tag">CLERHP</p>
-            <h2 className="clerhp__title">Clerhp</h2>
-            <p className="clerhp__sub">(driving development)</p>
+            <p className="uppercase-tag clerhp__tag"><EditableText id="clerhp.etiqueta" multiline={false}>CLERHP</EditableText></p>
+            <h2 className="clerhp__title"><EditableText id="clerhp.titulo">Clerhp</EditableText></h2>
+            <p className="clerhp__sub"><EditableText id="clerhp.subtitulo">(driving development)</EditableText></p>
           </div>
         </Reveal>
 
@@ -44,9 +46,9 @@ export default function ClerhpBlock() {
                 <div className="clerhp__pillar-top">
                   <GradientSquare size={18} />
                 </div>
-                <h3 className="clerhp__pillar-title">{p.title}</h3>
-                <p className="clerhp__pillar-sub">{p.sub}</p>
-                <p className="clerhp__pillar-body">{p.body}</p>
+                <h3 className="clerhp__pillar-title"><EditableText id={`clerhp.pilar-${p.num}-titulo`}>{p.title}</EditableText></h3>
+                <p className="clerhp__pillar-sub"><EditableText id={`clerhp.pilar-${p.num}-subtitulo`}>{p.sub}</EditableText></p>
+                <p className="clerhp__pillar-body"><EditableText id={`clerhp.pilar-${p.num}-texto`}>{p.body}</EditableText></p>
               </motion.div>
             ))}
           </div>

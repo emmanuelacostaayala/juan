@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { EditableText, EditableNextImage } from "@/components/cms/Editable";
+
 import { images } from "@/lib/assets";
 import { Reveal } from "@/lib/motion";
 
@@ -85,14 +86,13 @@ export default function MediaGrid() {
       <div className="container">
         <Reveal>
           <header className="media__head">
-            <p className="uppercase-tag media__tag">Artículos &amp; medios</p>
-            <h2 className="media__title">
-              Proyectos<br />que transforman<br />territorios.
-            </h2>
-            <p className="media__sub">
-              Una selección de publicaciones y apariciones en medios sobre
-              arquitectura, empresa y la visión detrás de Larimar City.
-            </p>
+            <p className="uppercase-tag media__tag"><EditableText id="prensa.etiqueta" multiline={false}>Artículos & medios</EditableText></p>
+            <h2 className="media__title"><EditableText id="prensa.titulo">
+              {"Proyectos\nque transforman\nterritorios."}
+            </EditableText></h2>
+            <p className="media__sub"><EditableText id="prensa.texto">
+              {"Una selección de publicaciones y apariciones en medios sobre arquitectura, empresa y la visión detrás de Larimar City."}
+            </EditableText></p>
           </header>
         </Reveal>
 
@@ -107,7 +107,9 @@ export default function MediaGrid() {
                   className="media__link"
                 >
                   <div className="media__cover">
-                    <Image
+                    <EditableNextImage
+                      id={`prensa.${i + 1}-foto`}
+                      label="foto"
                       src={a.image}
                       alt={`${a.tag} en ${a.outlet}: ${a.title}`}
                       fill
@@ -116,10 +118,10 @@ export default function MediaGrid() {
                     />
                   </div>
                   <div className="media__body">
-                    <span className="media__meta">
-                      {a.tag} · {a.outlet} · {a.date}
-                    </span>
-                    <h3 className="media__item-title">{a.title}</h3>
+                    <span className="media__meta"><EditableText id={`prensa.${i + 1}-meta`}>
+                      {`${a.tag} · ${a.outlet} · ${a.date}`}
+                    </EditableText></span>
+                    <h3 className="media__item-title"><EditableText id={`prensa.${i + 1}-titulo`}>{a.title}</EditableText></h3>
                   </div>
                 </a>
               </li>

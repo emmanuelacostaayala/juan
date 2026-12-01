@@ -1,5 +1,7 @@
 "use client";
 
+import { EditableText } from "@/components/cms/Editable";
+
 import { useActionState } from "react";
 import { Reveal } from "@/lib/motion";
 import { subscribeNewsletter, type NewsletterState } from "@/app/actions/newsletter";
@@ -13,13 +15,11 @@ export default function NewsletterBlock() {
     <section id="newsletter" className="nl section">
       <div className="container nl__inner">
         <Reveal className="nl__copy">
-          <p className="uppercase-tag nl__tag">Newsletter</p>
-          <h2 className="nl__title">
-            Suscríbete a la newsletter.
-          </h2>
-          <p className="nl__desc">
+          <p className="uppercase-tag nl__tag"><EditableText id="newsletter.etiqueta" multiline={false}>Newsletter</EditableText></p>
+          <h2 className="nl__title"><EditableText id="newsletter.titulo">Suscríbete a la newsletter.</EditableText></h2>
+          <p className="nl__desc"><EditableText id="newsletter.texto">
             Reflexiones sobre urbanismo, liderazgo y los avances de Larimar City.
-          </p>
+          </EditableText></p>
         </Reveal>
 
         <Reveal delay={0.1} className="nl__form-wrap">

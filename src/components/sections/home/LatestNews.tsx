@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { EditableText, EditableNextImage } from "@/components/cms/Editable";
+
 import Link from "next/link";
 import { images } from "@/lib/assets";
 import { Reveal, Stagger, fadeUp } from "@/lib/motion";
@@ -39,19 +40,19 @@ export default function LatestNews() {
       <div className="container">
         <div className="latest__head">
           <Reveal>
-            <p className="uppercase-tag latest__tag">Lo último</p>
-            <h2 className="latest__title">Reflexiones y apariciones.</h2>
+            <p className="uppercase-tag latest__tag"><EditableText id="ultimo.etiqueta" multiline={false}>Lo último</EditableText></p>
+            <h2 className="latest__title"><EditableText id="ultimo.titulo">Reflexiones y apariciones.</EditableText></h2>
           </Reveal>
           <Reveal delay={0.1}>
             <Link href="/#articulos-y-medios" className="latest__all">
-              Ver todo →
+              <EditableText id="ultimo.ver-todo" multiline={false}>Ver todo →</EditableText>
             </Link>
           </Reveal>
         </div>
 
         <Stagger>
           <div className="latest__grid">
-            {POSTS.map((p) => (
+            {POSTS.map((p, i) => (
               <motion.div key={p.title} variants={fadeUp}>
                 <a
                   href={p.href}
@@ -60,7 +61,9 @@ export default function LatestNews() {
                   className="latest__card"
                 >
                   <div className="latest__cover">
-                    <Image
+                    <EditableNextImage
+                      id={`ultimo.${i + 1}-foto`}
+                      label="foto"
                       src={p.image}
                       alt={p.imgAlt}
                       fill
@@ -70,8 +73,8 @@ export default function LatestNews() {
                     />
                   </div>
                   <div className="latest__body">
-                    <span className="latest__meta">{p.tag} · {p.date}</span>
-                    <h3 className="latest__card-title">{p.title}</h3>
+                    <span className="latest__meta"><EditableText id={`ultimo.${i + 1}-meta`}>{`${p.tag} · ${p.date}`}</EditableText></span>
+                    <h3 className="latest__card-title"><EditableText id={`ultimo.${i + 1}-titulo`}>{p.title}</EditableText></h3>
                   </div>
                 </a>
               </motion.div>

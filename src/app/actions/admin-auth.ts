@@ -110,7 +110,7 @@ export async function verifyAdminCode(
 
   await sql`DELETE FROM admin_codes WHERE email = ${email}`;
   await setSession(email);
-  redirect("/admin");
+  redirect(formData.get("next") === "editor" ? "/?editar=1" : "/admin");
 }
 
 export async function logoutAdmin() {

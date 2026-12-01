@@ -11,7 +11,7 @@ import {
 const requestInitial: RequestState = { ok: false };
 const verifyInitial: VerifyState = { ok: false };
 
-export default function AdminLoginForm() {
+export default function AdminLoginForm({ next }: { next?: string }) {
   const [reqState, reqAction, reqPending] = useActionState(requestAdminCode, requestInitial);
   const [vrfState, vrfAction, vrfPending] = useActionState(verifyAdminCode, verifyInitial);
   const [email, setEmail] = useState("");
@@ -52,6 +52,7 @@ export default function AdminLoginForm() {
         ) : (
           <form action={vrfAction} className="admin-login__form">
             <input type="hidden" name="email" value={sentEmail} />
+            {next ? <input type="hidden" name="next" value={next} /> : null}
             <label className="admin-login__label" htmlFor="code">
               Código de 6 dígitos
             </label>

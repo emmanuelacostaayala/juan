@@ -1,7 +1,10 @@
 "use client";
 
+import { EditableText } from "@/components/cms/Editable";
+
 import { useState } from "react";
 import { Reveal, slideLeft, slideRight } from "@/lib/motion";
+import { useSiteContent } from "@/components/cms/ContentProvider";
 
 type Chapter = {
   id: string;
@@ -30,21 +33,24 @@ const CHAPTERS: Chapter[] = [
 export default function LarimarProgress() {
   const [activeId, setActiveId] = useState<string>(CHAPTERS[0].id);
   const active = CHAPTERS.find((c) => c.id === activeId) ?? CHAPTERS[0];
+  // Los textos de cada capítulo se editan en el reproductor (el capítulo
+  // activo); la lista de la derecha muestra lo mismo.
+  const { get } = useSiteContent();
+  const chapterText = (c: Chapter, field: "fecha" | "titulo") =>
+    get(`obra.${c.id}-${field}`) ?? (field === "fecha" ? c.date : c.title);
 
   return (
     <section id="avances-obra" className="progress section--deep">
       <div className="container">
         <Reveal>
           <header className="progress__head">
-            <p className="uppercase-tag progress__tag">Avances de obra</p>
-            <h2 className="progress__title">
-              Larimar City,<br />mes a mes en obra.
-            </h2>
-            <p className="progress__sub">
-              Recorridos filmados desde la parcela. Cada capítulo documenta el
-              avance real de Prime Towers, Breeze Towers, Amanalu y los
-              amenities de la Fase 1.
-            </p>
+            <p className="uppercase-tag progress__tag"><EditableText id="obra.etiqueta" multiline={false}>Avances de obra</EditableText></p>
+            <h2 className="progress__title"><EditableText id="obra.titulo">
+              {"Larimar City,\nmes a mes en obra."}
+            </EditableText></h2>
+            <p className="progress__sub"><EditableText id="obra.texto">
+              {"Recorridos filmados desde la parcela. Cada capítulo documenta el avance real de Prime Towers, Breeze Towers, Amanalu y los amenities de la Fase 1."}
+            </EditableText></p>
           </header>
         </Reveal>
 
@@ -61,18 +67,16 @@ export default function LarimarProgress() {
                 />
               </div>
               <div className="progress__player-meta">
-                <p className="progress__player-date">{active.date}</p>
-                <h3 className="progress__player-title">{active.title}</h3>
-                {active.subtitle ? (
-                  <p className="progress__player-sub">{active.subtitle}</p>
-                ) : null}
+                <p className="progress__player-date"><EditableText key={`${active.id}-f`} id={`obra.${active.id}-fecha`} multiline={false}>{active.date}</EditableText></p>
+                <h3 className="progress__player-title"><EditableText key={`${active.id}-t`} id={`obra.${active.id}-titulo`}>{active.title}</EditableText></h3>
+                <p className="progress__player-sub"><EditableText key={`${active.id}-s`} id={`obra.${active.id}-subtitulo`}>{active.subtitle ?? ""}</EditableText></p>
               </div>
             </div>
           </Reveal>
 
           <Reveal variants={slideRight}>
             <aside className="progress__chapters" aria-label="Capítulos">
-              <p className="progress__chapters-label">Capítulos</p>
+              <p className="progress__chapters-label"><EditableText id="obra.capitulos-etiqueta" multiline={false}>Capítulos</EditableText></p>
               <ul className="progress__list">
                 {CHAPTERS.map((c) => {
                   const isActive = c.id === activeId;
@@ -100,8 +104,8 @@ export default function LarimarProgress() {
                           ) : null}
                         </span>
                         <span className="progress__chapter-text">
-                          <span className="progress__chapter-date">{c.date}</span>
-                          <span className="progress__chapter-title">{c.title}</span>
+                          <span className="progress__chapter-date">{chapterText(c, "fecha")}</span>
+                          <span className="progress__chapter-title">{chapterText(c, "titulo")}</span>
                         </span>
                       </button>
                     </li>
@@ -114,7 +118,7 @@ export default function LarimarProgress() {
                 rel="noopener noreferrer"
                 className="progress__playlist-link"
               >
-                Ver playlist completa en YouTube →
+                <EditableText id="obra.playlist-enlace" multiline={false}>Ver playlist completa en YouTube →</EditableText>
               </a>
             </aside>
           </Reveal>

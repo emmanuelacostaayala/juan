@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { EditableText, EditableNextImage } from "@/components/cms/Editable";
+
 import { images } from "@/lib/assets";
 import { Reveal, slideLeft, slideRight } from "@/lib/motion";
 import RenderSlider, { type Slide } from "@/components/RenderSlider";
@@ -99,15 +100,13 @@ export default function LarimarIntro() {
     <section id="larimar-city" className="larimar-intro section--deep">
       <div className="container larimar-intro__grid">
         <Reveal variants={slideLeft} className="larimar-intro__copy">
-          <p className="uppercase-tag larimar-intro__tag">Larimar City</p>
-          <h2 className="larimar-intro__title">
-            Larimar City<br />es más que<br />un proyecto.
-          </h2>
-          <p className="larimar-intro__body">
-            Un nuevo modelo de ciudad-destino en la República Dominicana.
-            Residencial, hotelero, cultural y sostenible. Una visión construida
-            desde el territorio hacia el mundo.
-          </p>
+          <p className="uppercase-tag larimar-intro__tag"><EditableText id="larimar.etiqueta" multiline={false}>Larimar City</EditableText></p>
+          <h2 className="larimar-intro__title"><EditableText id="larimar.titulo">
+            {"Larimar City\nes más que\nun proyecto."}
+          </EditableText></h2>
+          <p className="larimar-intro__body"><EditableText id="larimar.texto">
+            {"Un nuevo modelo de ciudad-destino en la República Dominicana. Residencial, hotelero, cultural y sostenible. Una visión construida desde el territorio hacia el mundo."}
+          </EditableText></p>
         </Reveal>
 
         <Reveal variants={slideRight}>
@@ -120,15 +119,13 @@ export default function LarimarIntro() {
       <div className="container larimar-intro__projects-wrap">
         <Reveal>
           <header className="larimar-intro__projects-head">
-            <p className="uppercase-tag larimar-intro__projects-tag">Proyectos</p>
-            <h3 className="larimar-intro__projects-title">
-              Los proyectos<br />que dan vida a la ciudad.
-            </h3>
-            <p className="larimar-intro__projects-sub">
-              Torres residenciales, club de playa, restaurantes y hotelería
-              operada con marcas internacionales. Cada pieza diseñada para
-              integrarse en un mismo plan maestro.
-            </p>
+            <p className="uppercase-tag larimar-intro__projects-tag"><EditableText id="larimar.proyectos-etiqueta" multiline={false}>Proyectos</EditableText></p>
+            <h3 className="larimar-intro__projects-title"><EditableText id="larimar.proyectos-titulo">
+              {"Los proyectos\nque dan vida a la ciudad."}
+            </EditableText></h3>
+            <p className="larimar-intro__projects-sub"><EditableText id="larimar.proyectos-texto">
+              {"Torres residenciales, club de playa, restaurantes y hotelería operada con marcas internacionales. Cada pieza diseñada para integrarse en un mismo plan maestro."}
+            </EditableText></p>
           </header>
         </Reveal>
 
@@ -137,7 +134,9 @@ export default function LarimarIntro() {
             <Reveal key={p.key} delay={0.04 * i}>
               <li className="larimar-intro__project">
                 <div className="larimar-intro__project-image">
-                  <Image
+                  <EditableNextImage
+                    id={`larimar.proyecto-${p.key}-foto`}
+                    label="foto"
                     src={p.image}
                     alt={p.alt}
                     fill
@@ -145,8 +144,8 @@ export default function LarimarIntro() {
                     className="larimar-intro__project-img"
                   />
                 </div>
-                <h4 className="larimar-intro__project-title">{p.title}</h4>
-                <p className="larimar-intro__project-desc">{p.description}</p>
+                <h4 className="larimar-intro__project-title"><EditableText id={`larimar.proyecto-${p.key}-titulo`}>{p.title}</EditableText></h4>
+                <p className="larimar-intro__project-desc"><EditableText id={`larimar.proyecto-${p.key}-texto`}>{p.description}</EditableText></p>
               </li>
             </Reveal>
           ))}
@@ -156,7 +155,9 @@ export default function LarimarIntro() {
       <div className="container larimar-intro__dream">
         <Reveal variants={slideLeft}>
           <div className="larimar-intro__dream-portrait">
-            <Image
+            <EditableNextImage
+              id="larimar.vision-foto"
+              label="foto"
               src={images.larimarCommunity}
               alt="Larimar City, vida comunitaria frente al lago"
               fill
@@ -168,18 +169,15 @@ export default function LarimarIntro() {
         </Reveal>
         <Reveal variants={slideRight}>
           <div>
-            <p className="uppercase-tag larimar-intro__dream-tag">La visión</p>
-            <h3 className="larimar-intro__dream-title">
-              La construcción<br />de un sueño.
-            </h3>
-            <p className="larimar-intro__dream-body">
-              No hablamos de un desarrollo inmobiliario más. Hablamos de pensar
-              cómo queremos que viva la gente en los próximos cincuenta años,
-              cómo se integra el proyecto con la comunidad local, cómo se
-              respeta y activa el paisaje.
-            </p>
+            <p className="uppercase-tag larimar-intro__dream-tag"><EditableText id="larimar.vision-etiqueta" multiline={false}>La visión</EditableText></p>
+            <h3 className="larimar-intro__dream-title"><EditableText id="larimar.vision-titulo">
+              {"La construcción\nde un sueño."}
+            </EditableText></h3>
+            <p className="larimar-intro__dream-body"><EditableText id="larimar.vision-texto">
+              {"No hablamos de un desarrollo inmobiliario más. Hablamos de pensar cómo queremos que viva la gente en los próximos cincuenta años, cómo se integra el proyecto con la comunidad local, cómo se respeta y activa el paisaje."}
+            </EditableText></p>
             <a href="#contacto" className="btn btn--light larimar-intro__dream-cta">
-              Hablemos del proyecto
+              <EditableText id="larimar.vision-boton" multiline={false}>Hablemos del proyecto</EditableText>
             </a>
           </div>
         </Reveal>

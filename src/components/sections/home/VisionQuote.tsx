@@ -1,6 +1,7 @@
 "use client";
 
-import Image from "next/image";
+import { EditableText, EditableNextImage } from "@/components/cms/Editable";
+
 import { images } from "@/lib/assets";
 import { Reveal, Stagger, fadeUp, slideLeft, slideRight } from "@/lib/motion";
 import { motion } from "framer-motion";
@@ -29,7 +30,9 @@ export default function VisionQuote() {
       <div className="container vision__grid">
         <Reveal variants={slideLeft}>
           <div className="vision__portrait">
-            <Image
+            <EditableNextImage
+              id="historia.foto"
+              label="foto"
               src={images.portraitPool}
               alt="Juan Andrés Romero junto a la piscina, atardecer en el territorio"
               fill
@@ -44,12 +47,13 @@ export default function VisionQuote() {
 
         <div className="vision__content">
           <Reveal delay={0.1}>
-            <p className="uppercase-tag vision__kicker">Historia personal</p>
+            <p className="uppercase-tag vision__kicker"><EditableText id="historia.etiqueta" multiline={false}>Historia personal</EditableText></p>
           </Reveal>
           <Reveal delay={0.15}>
             <h2 className="vision__text">
-              Donde otros vieron un final,<br />
-              <em>yo encontré un comienzo.</em>
+              <EditableText id="historia.titulo-1">Donde otros vieron un final,</EditableText>
+              <br />
+              <em><EditableText id="historia.titulo-2">yo encontré un comienzo.</EditableText></em>
             </h2>
           </Reveal>
 
@@ -58,8 +62,8 @@ export default function VisionQuote() {
               <motion.div key={s.num} variants={fadeUp} className="vision__step">
                 <span className="vision__step-num">{s.num}</span>
                 <div className="vision__step-body">
-                  <h3 className="vision__step-title">{s.title}</h3>
-                  <p className="vision__step-desc">{s.body}</p>
+                  <h3 className="vision__step-title"><EditableText id={`historia.paso-${s.num}-titulo`}>{s.title}</EditableText></h3>
+                  <p className="vision__step-desc"><EditableText id={`historia.paso-${s.num}-texto`}>{s.body}</EditableText></p>
                 </div>
               </motion.div>
             ))}
