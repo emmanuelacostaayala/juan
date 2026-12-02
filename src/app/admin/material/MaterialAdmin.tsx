@@ -160,7 +160,7 @@ function EntregaCard({ e, onChange, onDelete, setMsg }: {
       </div>
 
       <label className={s.drop}>
-        <input id={`up-${e.id}`} type="file" accept="video/*" multiple onChange={(x) => subir(x.target.files)} />
+        <input id={`up-${e.id}`} type="file" accept="video/*,image/jpeg,image/png,image/webp" multiple onChange={(x) => subir(x.target.files)} />
         <b>Subir vídeos</b><span>Elige uno o varios (se ordenan por nombre). Se quedan en este orden.</span>
       </label>
       {progreso && <p className={s.msg}>{progreso}</p>}

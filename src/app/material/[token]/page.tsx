@@ -45,6 +45,8 @@ export default async function MaterialPage({ params }: { params: Promise<{ token
         {entregas.length === 0 && <div className={s.empty}>Todavía no hay entregas.</div>}
         {entregas.map((e, k) => {
           const listos = e.videos.filter((v) => v.url).length;
+          const imgs = e.videos.filter((v) => esImagen(v.url)).length;
+          const soloImgs = imgs > 0 && imgs === listos;
           return (
             <section key={e.id} id={`entrega-${e.id}`} className={s.section}>
               {e.serie && (
@@ -59,14 +61,19 @@ export default async function MaterialPage({ params }: { params: Promise<{ token
                   <small>{e.fecha}{k === 0 ? " · Nueva" : ""}</small>
                   <h3>{e.titulo}</h3>
                 </div>
-                <small>{listos} {listos === 1 ? "vídeo" : "vídeos"}{e.nota ? ` · ${e.nota}` : ""}</small>
+                <small>{listos} {soloImgs ? (listos === 1 ? "lámina" : "láminas") : imgs > 0 ? "piezas" : listos === 1 ? "vídeo" : "vídeos"}{e.nota ? ` · ${e.nota}` : ""}</small>
               </div>
-              <div className={`${s.grid} ${e.horizontal ? s.gridH : ""}`}>
+              <div className={`${s.grid} ${soloImgs ? s.gridImg : e.horizontal ? s.gridH : ""}`}>
                 {e.videos.map((v, i) => (
                   <article key={i} className={s.card}>
-                    <div className={s.frame}>
+                    <div className={`${s.frame} ${esImagen(v.url) ? s.frameImg : ""}`}>
                       <span className={s.num}>{String(i + 1).padStart(2, "0")}</span>
-                      {v.url ? (
+                      {v.url && esImagen(v.url) ? (
+                        <a href={v.url} target="_blank" rel="noreferrer" aria-label={`Ver ${v.titulo} en grande`}>
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={v.url} alt={v.titulo} loading="lazy" />
+                        </a>
+                      ) : v.url ? (
                         <Player src={v.url} label={v.titulo} />
                       ) : (
                         <div className={s.soon}><b>PRÓXIMAMENTE</b><span>{v.nota || "En montaje"}</span></div>
@@ -84,4 +91,8 @@ export default async function MaterialPage({ params }: { params: Promise<{ token
       </main>
     </div>
   );
+}
+
+function esImagen(url: string | null) {
+  return !!url && /\.(jpe?g|png|webp)(\?|#|$)/i.test(url);
 }
