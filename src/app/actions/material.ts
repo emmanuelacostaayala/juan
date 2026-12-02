@@ -7,6 +7,7 @@ import {
   deleteEntrega,
   listEntregas,
   regenerateMaterialToken,
+  setMaterialPin,
   setVideos,
   updateEntrega,
   type MaterialVideo,
@@ -94,4 +95,12 @@ export async function nuevoEnlaceAction() {
 export async function listarEntregasAction() {
   await requireAdmin();
   return listEntregas();
+}
+
+export async function guardarPinAction(pin: string): Promise<string | null> {
+  await requireAdmin();
+  const v = pin.trim().slice(0, 40) || null;
+  await setMaterialPin(v);
+  refresh();
+  return v;
 }

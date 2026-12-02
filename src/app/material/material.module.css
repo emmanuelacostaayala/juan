@@ -53,3 +53,11 @@
   .grid:not(.gridH):not(.gridImg) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .card h4 { font-size: 13.5px; }
 }
+
+.puerta { margin: 34px auto 0; max-width: 420px; display: flex; flex-direction: column; gap: 14px; padding: 28px; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+.puerta label { font-family: var(--mono, monospace); font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
+.puerta input { font: inherit; font-size: 22px; font-weight: 700; letter-spacing: 0.2em; text-align: center; padding: 14px; border-radius: 12px; border: 1px solid var(--line); background: #000; color: var(--fg); }
+.puerta input:focus-visible, .puerta button:focus-visible { outline: 2px solid var(--silver); outline-offset: 3px; }
+.puerta button { font: inherit; font-weight: 900; font-size: 15px; letter-spacing: 0.08em; text-transform: uppercase; padding: 14px; border-radius: 12px; border: 0; background: var(--silver); color: #06080a; cursor: pointer; }
+.puerta button:disabled { opacity: 0.6; }
+.puerta p { margin: 0; color: #ffb4a8; font-size: 14px; text-align: center; }

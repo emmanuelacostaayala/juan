@@ -127,3 +127,29 @@ export async function deleteEntrega(id: number) {
   await ensureTables();
   await sql`DELETE FROM material_entregas WHERE id = ${id}`;
 }
+
+/** Código que Juan escribe para ver la página (opcional). null = sin código. */
+export async function getMaterialPin(): Promise<string | null> {
+  await ensureTables();
+  const rows = await sql<{ value: string }[]>`SELECT value FROM material_ajustes WHERE key = 'pin'`;
+  return rows[0]?.value || null;
+}
+
+export async function setMaterialPin(pin: string | null) {
+  await ensureTables();
+  if (!pin) {
+    await sql`DELETE FROM material_ajustes WHERE key = 'pin'`;
+    return;
+  }
+  await sql`
+    INSERT INTO material_ajustes (key, value) VALUES ('pin', ${pin})
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value
+  `;
+}
+
+/** Valor de la cookie de acceso: cambia si cambian el enlace o el código. */
+export function paseMaterial(token: string, pin: string): string {
+  return crypto.createHash("sha256").update(`material-jar:${token}:${pin}`).digest("base64url");
+}
+
+export const COOKIE_PASE = "material_pase";

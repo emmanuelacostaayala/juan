@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getMaterialToken, listEntregas, tokensMatch } from "@/lib/material";
+import { cookies } from "next/headers";
+import { COOKIE_PASE, getMaterialPin, getMaterialToken, listEntregas, paseMaterial, tokensMatch } from "@/lib/material";
+import Puerta from "../Puerta";
 import Player from "../Player";
 import s from "../material.module.css";
 
@@ -16,7 +18,10 @@ export default async function MaterialPage({ params }: { params: Promise<{ token
   const { token } = await params;
   const real = await getMaterialToken().catch(() => null);
   if (!real || !tokensMatch(token, real)) notFound();
-  const entregas = await listEntregas();
+  const pin = await getMaterialPin();
+  const pase = (await cookies()).get(COOKIE_PASE)?.value ?? "";
+  const bloqueada = !!pin && !tokensMatch(pase, paseMaterial(real, pin));
+  const entregas = bloqueada ? [] : await listEntregas();
   const ultima = entregas[0];
 
   return (
@@ -42,7 +47,8 @@ export default async function MaterialPage({ params }: { params: Promise<{ token
         </div>
       </header>
       <main className={s.wrap}>
-        {entregas.length === 0 && <div className={s.empty}>Todavía no hay entregas.</div>}
+        {bloqueada && <Puerta token={token} />}
+        {!bloqueada && entregas.length === 0 && <div className={s.empty}>Todavía no hay entregas.</div>}
         {entregas.map((e, k) => {
           const listos = e.videos.filter((v) => v.url).length;
           const imgs = e.videos.filter((v) => esImagen(v.url)).length;
