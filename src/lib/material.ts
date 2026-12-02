@@ -153,3 +153,12 @@ export function paseMaterial(token: string, pin: string): string {
 }
 
 export const COOKIE_PASE = "material_pase";
+
+/** Si no hay código, crea uno de 6 cifras (fácil de escribir en el móvil). */
+export async function ensureMaterialPin(): Promise<string> {
+  const actual = await getMaterialPin();
+  if (actual) return actual;
+  const nuevo = String(crypto.randomInt(100000, 1000000));
+  await sql`INSERT INTO material_ajustes (key, value) VALUES ('pin', ${nuevo}) ON CONFLICT (key) DO NOTHING`;
+  return (await getMaterialPin()) ?? nuevo;
+}

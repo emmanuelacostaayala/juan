@@ -61,6 +61,18 @@ export default function MaterialAdmin({ token: t0, pin: p0, entregas: e0 }: { to
       <h1 className={s.h1}>Material JAR</h1>
       <p className={s.help}>Página privada para pasarle material a Juan Andrés. No sale en Google ni en el menú: solo la ve quien tenga este enlace.</p>
 
+      <div className={s.juan}>
+        <h2>Para Juan</h2>
+        <p><span>Enlace</span><code>{link}</code></p>
+        <p><span>Código</span><strong>{pinGuardado ?? "—"}</strong></p>
+        <div className={s.row}>
+          <a className={s.wa} href={`https://wa.me/?text=${encodeURIComponent(mensajeJuan(link, pinGuardado))}`} target="_blank" rel="noreferrer">Mandar a Juan por WhatsApp</a>
+          <button type="button" className={s.btnGhost} onClick={async () => { try { await navigator.clipboard.writeText(mensajeJuan(link, pinGuardado)); setMsg("Copiado: enlace y código"); } catch { setMsg("Cópialo a mano"); } }}>Copiar enlace y código</button>
+        </div>
+      </div>
+
+      <details className={s.mas}>
+      <summary>Cambiar enlace o código</summary>
       <div className={s.linkBox}>
         <code>{link}</code>
         <div className={s.row}>
@@ -78,13 +90,14 @@ export default function MaterialAdmin({ token: t0, pin: p0, entregas: e0 }: { to
         </div>
       </div>
       <div className={s.linkBox}>
-        <label htmlFor="pin-juan"><b>Código para Juan</b> {pinGuardado ? `· activo: «${pinGuardado}»` : "· sin código (se abre solo con el enlace)"}</label>
+        <label htmlFor="pin-juan"><b>Código para Juan</b> {pinGuardado ? "· activo" : "· sin código (se abre solo con el enlace)"}</label>
         <div className={s.row}>
           <input id="pin-juan" value={pin} onChange={(x) => setPin(x.target.value)} placeholder="Escribe el código" maxLength={40} />
           <button type="button" onClick={() => start(async () => { const v = await guardarPinAction(pin); setPinGuardado(v); setPin(v ?? ""); setMsg(v ? "Código guardado. Juan lo escribirá una vez en su móvil." : "Código quitado"); })}>Guardar código</button>
           {pinGuardado && <button type="button" className={s.btnGhost} onClick={() => start(async () => { await guardarPinAction(""); setPinGuardado(null); setPin(""); setMsg("Código quitado"); })}>Quitar código</button>}
         </div>
       </div>
+      </details>
       {msg && <p className={s.msg} role="status">{msg}</p>}
 
       <form action={crear} className={s.card}>
@@ -203,4 +216,8 @@ function EntregaCard({ e, onChange, onDelete, setMsg }: {
       </div>
     </div>
   );
+}
+
+function mensajeJuan(link: string, pin: string | null) {
+  return `Juan, aquí tienes el material listo para ver:\n${link}${pin ? `\nCódigo: ${pin}` : ""}`;
 }
