@@ -25,3 +25,15 @@
 .n { font-family: ui-monospace, Menlo, monospace; font-size: 12px; color: #777; width: 2ch; }
 .msg { font-size: 14px; color: #0b6b3a; margin: 6px 0; }
 .confirm { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 13px; color: #b42318; }
+
+.juan { margin: 18px 0; padding: 22px; border-radius: 16px; background: #0e1215; color: #eef3f5; display: grid; gap: 12px; }
+.juan h2 { margin: 0; font-size: 22px; font-weight: 900; }
+.juan p { margin: 0; display: grid; gap: 4px; }
+.juan p span { font-size: 12px; letter-spacing: 0.14em; text-transform: uppercase; color: #8e9ca4; }
+.juan code { word-break: break-all; font-size: 14px; color: #c9d6dc; }
+.juan strong { font-size: 34px; font-weight: 900; letter-spacing: 0.18em; }
+.wa { display: inline-block; padding: 14px 20px; border-radius: 12px; background: #25d366; color: #06080a; font-weight: 900; text-decoration: none; }
+.wa:focus-visible { outline: 2px solid #c9d6dc; outline-offset: 3px; }
+.juan .btnGhost { color: #eef3f5; }
+.mas { margin: 0 0 18px; }
+.mas summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
