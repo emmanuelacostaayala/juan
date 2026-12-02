@@ -197,6 +197,7 @@ export default function AdminDashboard({
           <p className="admin__site-desc">Cambia textos, fotos y vídeos directamente sobre la página.</p>
         </div>
         <a className="admin__edit-site" href="/admin/editor">Editar la web →</a>
+        <a className="admin__edit-site" href="/admin/material">Material JAR →</a>
       </section>
 
       <section className="admin__stats">
