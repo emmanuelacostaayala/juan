@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { upload } from "@vercel/blob/client";
-import {
+import { guardarPinAction,
   borrarEntregaAction,
   crearEntregaAction,
   guardarEntregaAction,
@@ -23,8 +23,10 @@ const tituloDeArchivo = (n: string) =>
   n.replace(/\.[^.]+$/, "").replace(/[_]+/g, " ").replace(/\s+/g, " ").trim();
 const slug = (n: string) => n.toLowerCase().replace(/\.[^.]+$/, "").replace(/[^a-z0-9]+/g, "-").replace(/(^-|-$)/g, "").slice(0, 60) || "video";
 
-export default function MaterialAdmin({ token: t0, entregas: e0 }: { token: string; entregas: Entrega[] }) {
+export default function MaterialAdmin({ token: t0, pin: p0, entregas: e0 }: { token: string; pin: string | null; entregas: Entrega[] }) {
   const [token, setToken] = useState(t0);
+  const [pin, setPin] = useState(p0 ?? "");
+  const [pinGuardado, setPinGuardado] = useState(p0);
   const [entregas, setEntregas] = useState(e0);
   const [msg, setMsg] = useState("");
   const [pending, start] = useTransition();
@@ -73,6 +75,14 @@ export default function MaterialAdmin({ token: t0, entregas: e0 }: { token: stri
               <button type="button" className={s.btnGhost} onClick={() => setConfirmLink(false)}>No</button>
             </span>
           )}
+        </div>
+      </div>
+      <div className={s.linkBox}>
+        <label htmlFor="pin-juan"><b>Código para Juan</b> {pinGuardado ? `· activo: «${pinGuardado}»` : "· sin código (se abre solo con el enlace)"}</label>
+        <div className={s.row}>
+          <input id="pin-juan" value={pin} onChange={(x) => setPin(x.target.value)} placeholder="Ej. JAR2026" maxLength={40} />
+          <button type="button" onClick={() => start(async () => { const v = await guardarPinAction(pin); setPinGuardado(v); setPin(v ?? ""); setMsg(v ? "Código guardado. Juan lo escribirá una vez en su móvil." : "Código quitado"); })}>Guardar código</button>
+          {pinGuardado && <button type="button" className={s.btnGhost} onClick={() => start(async () => { await guardarPinAction(""); setPinGuardado(null); setPin(""); setMsg("Código quitado"); })}>Quitar código</button>}
         </div>
       </div>
       {msg && <p className={s.msg} role="status">{msg}</p>}

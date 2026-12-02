@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
-import { getMaterialToken, listEntregas } from "@/lib/material";
+import { getMaterialPin, getMaterialToken, listEntregas } from "@/lib/material";
 import MaterialAdmin from "./MaterialAdmin";
 
 export const dynamic = "force-dynamic";
@@ -11,9 +11,11 @@ export default async function AdminMaterialPage() {
   // En serie: la primera llamada crea las tablas y no deben crearse dos veces a la vez.
   const token = await getMaterialToken();
   const entregas = await listEntregas();
+  const pin = await getMaterialPin();
   return (
     <MaterialAdmin
       token={token}
+      pin={pin}
       entregas={entregas.map((e) => ({ ...e, created_at: e.created_at.toISOString() }))}
     />
   );
