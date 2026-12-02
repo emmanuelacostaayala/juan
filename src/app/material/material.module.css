@@ -36,6 +36,10 @@
 .card { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .frame { position: relative; aspect-ratio: 9 / 16; max-width: 100%; border-radius: 14px; overflow: hidden; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45); }
 .gridH .frame { aspect-ratio: 16 / 9; }
+.grid.gridImg { grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); }
+.frame.frameImg { aspect-ratio: auto; }
+.frameImg a { display: block; }
+.frameImg img { width: 100%; height: auto; display: block; }
 .frame video { width: 100%; height: 100%; object-fit: cover; display: block; background: #000; }
 .num { position: absolute; left: 10px; top: 10px; z-index: 2; font-family: var(--mono); font-size: 11px; letter-spacing: 0.1em; padding: 4px 8px; border-radius: 6px; background: rgba(6, 8, 10, 0.7); pointer-events: none; }
 .soon { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; gap: 6px; padding: 12px; background: repeating-linear-gradient(135deg, rgba(205, 222, 230, 0.05) 0 10px, transparent 10px 20px); }
@@ -46,6 +50,6 @@
 .empty { margin-top: 34px; padding: 40px; border: 1px dashed var(--line); border-radius: 14px; color: var(--muted); text-align: center; }
 .footer { margin-top: 56px; padding-top: 22px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; font-family: var(--mono); font-size: 11.5px; color: var(--muted); letter-spacing: 0.06em; }
 @media (max-width: 520px) {
-  .grid:not(.gridH) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+  .grid:not(.gridH):not(.gridImg) { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
   .card h4 { font-size: 13.5px; }
 }
