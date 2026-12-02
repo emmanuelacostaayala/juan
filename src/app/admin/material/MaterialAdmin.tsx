@@ -80,7 +80,7 @@ export default function MaterialAdmin({ token: t0, pin: p0, entregas: e0 }: { to
       <div className={s.linkBox}>
         <label htmlFor="pin-juan"><b>Código para Juan</b> {pinGuardado ? `· activo: «${pinGuardado}»` : "· sin código (se abre solo con el enlace)"}</label>
         <div className={s.row}>
-          <input id="pin-juan" value={pin} onChange={(x) => setPin(x.target.value)} placeholder="Ej. JAR2026" maxLength={40} />
+          <input id="pin-juan" value={pin} onChange={(x) => setPin(x.target.value)} placeholder="Escribe el código" maxLength={40} />
           <button type="button" onClick={() => start(async () => { const v = await guardarPinAction(pin); setPinGuardado(v); setPin(v ?? ""); setMsg(v ? "Código guardado. Juan lo escribirá una vez en su móvil." : "Código quitado"); })}>Guardar código</button>
           {pinGuardado && <button type="button" className={s.btnGhost} onClick={() => start(async () => { await guardarPinAction(""); setPinGuardado(null); setPin(""); setMsg("Código quitado"); })}>Quitar código</button>}
         </div>
