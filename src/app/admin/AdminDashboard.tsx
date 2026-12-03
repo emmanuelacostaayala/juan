@@ -17,6 +17,39 @@ const initial: PublishState = { ok: false };
 const initialWelcome: WelcomeState = { ok: false };
 const initialBroadcast: WelcomeBroadcastState = { ok: false };
 
+// PNG y fotos grandes: se reducen a JPG de máx. 2000 px antes de subir,
+// para no pasar el límite de 4,5 MB por petición de Vercel y que el
+// correo pese poco. GIF se sube tal cual (puede estar animado).
+const SHRINK_OVER_BYTES = 1.5 * 1024 * 1024;
+const MAX_SIDE = 2000;
+
+async function shrinkImage(file: File): Promise<File> {
+  if (file.type === "image/gif") return file;
+  const isPng = file.type === "image/png" || /\.png$/i.test(file.name);
+  if (!isPng && file.size <= SHRINK_OVER_BYTES) return file;
+  try {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
+    const w = Math.round(bmp.width * scale);
+    const h = Math.round(bmp.height * scale);
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+    ctx.fillStyle = "#ffffff"; // fondo para PNG con transparencia
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(bmp, 0, 0, w, h);
+    bmp.close();
+    const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/jpeg", 0.88));
+    if (!blob) return file;
+    const base = file.name.replace(/\.[^.]+$/, "") || "imagen";
+    return new File([blob], `${base}.jpg`, { type: "image/jpeg" });
+  } catch {
+    return file;
+  }
+}
+
 // Opción extra del desplegable «Plantilla»: no es una publicación, edita el
 // correo automático que reciben los nuevos suscriptores.
 const WELCOME_ID = "welcome";
@@ -129,17 +162,28 @@ export default function AdminDashboard({
     };
   }, [title, body, coverImageUrl, templateId]);
 
-  async function uploadFile(file: File): Promise<string | null> {
+  async function uploadFile(original: File): Promise<string | null> {
     setUploadError(null);
-    const fd = new FormData();
-    fd.append("file", file);
-    const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-    const j = await res.json();
-    if (!res.ok) {
-      setUploadError(j.error ?? "Error subiendo imagen.");
+    try {
+      const file = await shrinkImage(original);
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
+      const j = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
+      if (!res.ok || !j.url) {
+        setUploadError(
+          j.error ??
+            (res.status === 413
+              ? "La imagen pesa demasiado. Prueba con una más pequeña."
+              : "Error subiendo imagen."),
+        );
+        return null;
+      }
+      return j.url;
+    } catch {
+      setUploadError("Error subiendo imagen. Inténtalo de nuevo.");
       return null;
     }
-    return j.url as string;
   }
 
   async function handleCoverUpload(e: React.ChangeEvent<HTMLInputElement>) {
