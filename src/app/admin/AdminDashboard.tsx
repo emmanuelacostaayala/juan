@@ -10,6 +10,7 @@ import {
   type WelcomeBroadcastState,
 } from "@/app/actions/admin-newsletter";
 import { logoutAdmin } from "@/app/actions/admin-auth";
+import { upload } from "@vercel/blob/client";
 import { TEMPLATES, getTemplate } from "@/lib/newsletter-templates";
 import { personalize } from "@/lib/personalize";
 
@@ -17,16 +18,15 @@ const initial: PublishState = { ok: false };
 const initialWelcome: WelcomeState = { ok: false };
 const initialBroadcast: WelcomeBroadcastState = { ok: false };
 
-// PNG y fotos grandes: se reducen a JPG de máx. 2000 px antes de subir,
-// para no pasar el límite de 4,5 MB por petición de Vercel y que el
-// correo pese poco. GIF se sube tal cual (puede estar animado).
-const SHRINK_OVER_BYTES = 1.5 * 1024 * 1024;
+// Las imágenes se suben directas a Vercel Blob (sin límite de 4,5 MB).
+// Solo las muy pesadas (> 8 MB) se reducen a JPG de máx. 2000 px para que
+// el correo no pese demasiado. GIF se sube tal cual (puede estar animado).
+const SHRINK_OVER_BYTES = 8 * 1024 * 1024;
 const MAX_SIDE = 2000;
 
 async function shrinkImage(file: File): Promise<File> {
   if (file.type === "image/gif") return file;
-  const isPng = file.type === "image/png" || /\.png$/i.test(file.name);
-  if (!isPng && file.size <= SHRINK_OVER_BYTES) return file;
+  if (file.size <= SHRINK_OVER_BYTES) return file;
   try {
     const bmp = await createImageBitmap(file);
     const scale = Math.min(1, MAX_SIDE / Math.max(bmp.width, bmp.height));
@@ -166,22 +166,22 @@ export default function AdminDashboard({
     setUploadError(null);
     try {
       const file = await shrinkImage(original);
-      const fd = new FormData();
-      fd.append("file", file);
-      const res = await fetch("/api/admin/upload", { method: "POST", body: fd });
-      const j = (await res.json().catch(() => ({}))) as { url?: string; error?: string };
-      if (!res.ok || !j.url) {
-        setUploadError(
-          j.error ??
-            (res.status === 413
-              ? "La imagen pesa demasiado. Prueba con una más pequeña."
-              : "Error subiendo imagen."),
-        );
-        return null;
-      }
-      return j.url;
-    } catch {
-      setUploadError("Error subiendo imagen. Inténtalo de nuevo.");
+      const ext = file.name.split(".").pop()?.toLowerCase() || "jpg";
+      const base =
+        file.name
+          .replace(/\.[^.]+$/, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/(^-|-$)+/g, "")
+          .slice(0, 60) || "imagen";
+      const r = await upload(`newsletter/${Date.now()}-${base}.${ext}`, file, {
+        access: "public",
+        handleUploadUrl: "/api/admin/upload/direct",
+        contentType: file.type || undefined,
+      });
+      return r.url;
+    } catch (err) {
+      setUploadError(`No se pudo subir la imagen: ${(err as Error).message}`);
       return null;
     }
   }
@@ -295,7 +295,7 @@ export default function AdminDashboard({
 
             {!isWelcome && (
             <div className="admin__label">
-              <span>Imagen de portada <em className="admin__hint">(opcional, hasta 5 MB)</em></span>
+              <span>Imagen de portada <em className="admin__hint">(opcional · JPG o PNG)</em></span>
               <input type="hidden" name="coverImageUrl" value={coverImageUrl} />
               {coverImageUrl ? (
                 <div className="admin__cover-row">
@@ -325,6 +325,9 @@ export default function AdminDashboard({
                     />
                   </label>
                 </div>
+              )}
+              {uploadError && (
+                <p className="admin__error" role="alert">{uploadError}</p>
               )}
             </div>
             )}
