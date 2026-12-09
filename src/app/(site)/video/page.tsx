@@ -46,7 +46,9 @@ export default async function VideoPage({ searchParams }: { searchParams: Promis
               {v.title}
             </h1>
             <div style={{ position: "relative", aspectRatio: "16 / 9", borderRadius: "var(--radius-md)", overflow: "hidden", background: "#000" }}>
-              {r2 ? (
+              {v.file ? (
+                <VideoPlayer src="/video/archivo" title={v.title} poster={thumbnailUrl(v)} />
+              ) : r2 ? (
                 <VideoPlayer src={r2} title={v.title} />
               ) : (
                 <iframe
