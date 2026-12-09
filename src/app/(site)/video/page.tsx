@@ -6,9 +6,10 @@ import { currentVideoViewer } from "@/lib/video-access";
 import { EXCLUSIVE_VIDEO, embedUrl, thumbnailUrl } from "@/lib/video";
 
 /*
- * Vídeo exclusivo para suscriptores. Se ve solo con acceso (enlace personal del
- * email o suscribiéndose aquí). Sin acceso, se pide suscribirse: si alguien pasa
- * el enlace, quien lo recibe tiene que apuntarse a la newsletter para verlo.
+ * Vídeo exclusivo para suscriptores. Para verlo siempre hay que confirmar el
+ * correo con un código de 6 cifras que llega a ese correo (desde el enlace
+ * personal del email o escribiendo el correo aquí). Un enlace reenviado no
+ * abre el vídeo: el código llega al suscriptor, no a quien lo recibe.
  */
 
 export const dynamic = "force-dynamic";
@@ -25,7 +26,9 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function VideoPage() {
+export default async function VideoPage({ searchParams }: { searchParams: Promise<{ t?: string | string[] }> }) {
+  const { t } = await searchParams;
+  const linkToken = typeof t === "string" ? t : undefined;
   const viewer = await currentVideoViewer();
   const v = EXCLUSIVE_VIDEO;
   // Con useR2 y R2 configurado, el vídeo sale de ahí con un enlace que caduca; si no, de YouTube/Vimeo.
@@ -61,7 +64,7 @@ export default async function VideoPage() {
             </p>
           </div>
         ) : (
-          <VideoGate title={v.title} thumbnail={thumbnailUrl(v)} />
+          <VideoGate title={v.title} thumbnail={thumbnailUrl(v)} linkToken={linkToken} />
         )}
       </div>
     </main>

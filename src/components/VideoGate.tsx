@@ -7,7 +7,7 @@ import { unlockVideo, type VideoGateState } from "@/app/actions/video";
 const initial: VideoGateState = { ok: false };
 
 /* Lo que ve quien llega a /video sin acceso: miniatura, aviso y formulario. */
-export default function VideoGate({ title, thumbnail }: { title: string; thumbnail: string | null }) {
+export default function VideoGate({ title, thumbnail, linkToken }: { title: string; thumbnail: string | null; linkToken?: string }) {
   const [state, action, pending] = useActionState(unlockVideo, initial);
   const router = useRouter();
 
@@ -30,14 +30,46 @@ export default function VideoGate({ title, thumbnail }: { title: string; thumbna
           Suscríbete y podrás verlo al momento.
         </p>
 
-        {state.sent ? (
-          <p className="vg__ok">
-            Ya estás suscrito/a: te hemos enviado a tu correo tu enlace personal para ver el vídeo.
-          </p>
-        ) : state.unlocked ? (
+        {state.unlocked ? (
           <p className="vg__ok">¡Listo! Cargando el vídeo…</p>
+        ) : state.codeSent ? (
+          <form className="vg__form" action={action} noValidate>
+            <input type="hidden" name="step" value="code" />
+            <input type="hidden" name="email" value={state.email ?? ""} />
+            <p className="vg__note vg__note--top">
+              Te hemos enviado un código de 6 cifras a {state.masked ?? "tu correo"}. Escríbelo aquí para ver el vídeo.
+            </p>
+            <input
+              className="vg__input vg__input--code"
+              name="code"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9]{6}"
+              maxLength={6}
+              placeholder="000000"
+              required
+              aria-label="Código de 6 cifras"
+            />
+            <button type="submit" className="vg__btn" disabled={pending}>
+              {pending ? "Comprobando…" : "Ver el vídeo"}
+            </button>
+            {state.error && <p className="vg__error" role="alert">{state.error}</p>}
+            <p className="vg__note">¿No te llega? Mira en spam o vuelve a cargar la página para pedir otro.</p>
+          </form>
+        ) : linkToken && !state.error ? (
+          <form className="vg__form" action={action} noValidate>
+            <input type="hidden" name="step" value="link" />
+            <input type="hidden" name="t" value={linkToken} />
+            <p className="vg__note vg__note--top">
+              Para proteger el vídeo, te enviamos un código a tu correo. Así nadie más puede usar tu enlace.
+            </p>
+            <button type="submit" className="vg__btn" disabled={pending}>
+              {pending ? "Enviando…" : "Enviarme el código"}
+            </button>
+          </form>
         ) : (
           <form className="vg__form" action={action} noValidate>
+            <input type="hidden" name="step" value="email" />
             <input
               type="text"
               name="company"
@@ -54,7 +86,7 @@ export default function VideoGate({ title, thumbnail }: { title: string; thumbna
             </button>
             {state.error && <p className="vg__error" role="alert">{state.error}</p>}
             <p className="vg__note">
-              ¿Ya estás suscrito/a? Escribe tu correo y te enviamos tu enlace personal.
+              Te enviaremos un código a tu correo para abrir el vídeo. ¿Ya estás suscrito/a? Escribe tu correo y listo.
             </p>
           </form>
         )}
@@ -88,6 +120,8 @@ export default function VideoGate({ title, thumbnail }: { title: string; thumbna
         .vg__btn:disabled { opacity: 0.6; }
         .vg__error { flex-basis: 100%; font-size: var(--fs-13); color: #ff8e8e; margin: 0; }
         .vg__note { flex-basis: 100%; font-size: var(--fs-13); color: rgba(255,255,255,0.4); margin: 0.25rem 0 0; }
+        .vg__note--top { margin: 0 0 0.25rem; color: rgba(255,255,255,0.6); font-size: var(--fs-15); }
+        .vg__input--code { font-size: var(--fs-24, 1.5rem); letter-spacing: 0.4em; text-align: center; }
         .vg__ok { font-size: var(--fs-18); color: rgba(255,255,255,0.8); }
         @media (max-width: 860px) { .vg { grid-template-columns: 1fr; } }
       `}</style>
