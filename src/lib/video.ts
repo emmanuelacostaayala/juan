@@ -6,14 +6,19 @@
  * dominios específicos» → juanandresromero.es. Así no se reproduce fuera de la web.
  */
 
-export type ExclusiveVideo =
+export type ExclusiveVideo = (
   | { provider: "youtube"; id: string; title: string }
-  | { provider: "vimeo"; id: string; hash?: string; title: string };
+  | { provider: "vimeo"; id: string; hash?: string; title: string }
+) & {
+  /* Imagen propia para la página de acceso (si no, la miniatura de YouTube). */
+  thumbnail?: string;
+};
 
 export const EXCLUSIVE_VIDEO: ExclusiveVideo = {
   provider: "youtube",
   id: "iYKmNjIFY7s",
-  title: "Mesa redonda Investor Day · Bolsa Zone",
+  title: "El día del toque de campana · Bolsa de Madrid, 2016",
+  thumbnail: "/video/campana-2016.jpg",
 };
 
 export function embedUrl(v: ExclusiveVideo): string {
@@ -25,5 +30,6 @@ export function embedUrl(v: ExclusiveVideo): string {
 }
 
 export function thumbnailUrl(v: ExclusiveVideo): string | null {
+  if (v.thumbnail) return v.thumbnail;
   return v.provider === "youtube" ? `https://i.ytimg.com/vi/${v.id}/hqdefault.jpg` : null;
 }
