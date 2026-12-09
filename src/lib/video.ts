@@ -16,12 +16,34 @@ export type ExclusiveVideo = (
   useR2?: boolean;
 };
 
-export const EXCLUSIVE_VIDEO: ExclusiveVideo = {
-  provider: "youtube",
-  id: "y52bscHKcfk",
-  title: "El día del toque de campana · Bolsa de Madrid, 2016",
-  thumbnail: "/video/campana-2016.jpg",
-};
+/*
+ * Calendario del vídeo exclusivo: cada vídeo se activa solo en su fecha «from»
+ * (ISO con zona horaria). Se enseña el último cuya fecha ya ha pasado.
+ */
+const VIDEO_SCHEDULE: (ExclusiveVideo & { from: string })[] = [
+  {
+    from: "2025-01-01T00:00:00+01:00",
+    provider: "youtube",
+    id: "iYKmNjIFY7s",
+    title: "Mesa redonda Investor Day · Bolsa Zone",
+  },
+  {
+    // Newsletter del 10-dic-2026: se activa a las 00:00 (hora de España).
+    from: "2026-12-10T00:00:00+01:00",
+    provider: "youtube",
+    id: "y52bscHKcfk",
+    title: "El día del toque de campana · Bolsa de Madrid, 2016",
+    thumbnail: "/video/campana-2016.jpg",
+  },
+];
+
+export function currentExclusiveVideo(now: Date = new Date()): ExclusiveVideo {
+  const live = VIDEO_SCHEDULE.filter((v) => new Date(v.from).getTime() <= now.getTime());
+  return live[live.length - 1] ?? VIDEO_SCHEDULE[0];
+}
+
+/* Vídeo activo en el momento de cargar el módulo; para la página usar currentExclusiveVideo(). */
+export const EXCLUSIVE_VIDEO: ExclusiveVideo = currentExclusiveVideo();
 
 export function embedUrl(v: ExclusiveVideo): string {
   if (v.provider === "youtube") {

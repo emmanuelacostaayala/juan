@@ -5,7 +5,7 @@ import { mailer, FROM } from "@/lib/mail";
 import { renderNewsletterEmail } from "@/lib/newsletter-template";
 import { subscribeNewsletter } from "@/app/actions/newsletter";
 import { checkVideoCode, grantVideoAccess, isActiveSubscriber, maskEmail, subscriberFromLink, videoCode } from "@/lib/video-access";
-import { EXCLUSIVE_VIDEO } from "@/lib/video";
+import { currentExclusiveVideo } from "@/lib/video";
 
 export type VideoGateState = {
   ok: boolean;
@@ -32,7 +32,7 @@ async function sendCode(email: string): Promise<VideoGateState> {
     const code = videoCode(email);
     const { html, text } = renderNewsletterEmail({
       title: "Tu código para ver el vídeo",
-      body: `Tu código para ver **${EXCLUSIVE_VIDEO.title}** es:\n\n## ${code}\n\nEscríbelo en la página del vídeo. Caduca en unos 10 minutos. Si no lo has pedido tú, ignora este correo.`,
+      body: `Tu código para ver **${currentExclusiveVideo().title}** es:\n\n## ${code}\n\nEscríbelo en la página del vídeo. Caduca en unos 10 minutos. Si no lo has pedido tú, ignora este correo.`,
       unsubscribeUrl: await unsubscribeUrl(email),
     });
     await mailer.sendMail({ from: FROM, to: email, subject: `Tu código: ${code}`, html, text });

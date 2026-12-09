@@ -3,7 +3,7 @@ import VideoGate from "@/components/VideoGate";
 import VideoPlayer from "@/components/VideoPlayer";
 import { r2VideoUrl } from "@/lib/video-r2";
 import { currentVideoViewer } from "@/lib/video-access";
-import { EXCLUSIVE_VIDEO, embedUrl, thumbnailUrl } from "@/lib/video";
+import { currentExclusiveVideo, embedUrl, thumbnailUrl } from "@/lib/video";
 
 /*
  * Vídeo exclusivo para suscriptores. Para verlo siempre hay que confirmar el
@@ -30,7 +30,7 @@ export default async function VideoPage({ searchParams }: { searchParams: Promis
   const { t } = await searchParams;
   const linkToken = typeof t === "string" ? t : undefined;
   const viewer = await currentVideoViewer();
-  const v = EXCLUSIVE_VIDEO;
+  const v = currentExclusiveVideo();
   // Con useR2 y R2 configurado, el vídeo sale de ahí con un enlace que caduca; si no, de YouTube/Vimeo.
   const r2 = viewer && v.useR2 ? r2VideoUrl() : null;
 
