@@ -17,6 +17,12 @@ export const DEFAULT_WELCOME: WelcomeMessage = {
     "",
     "Gracias por suscribirte a la newsletter de Juan Andrés Romero. A partir de ahora recibirás en este correo cada nueva publicación.",
     "",
+    "Como bienvenida, te dejo un vídeo de archivo inédito: el día que toqué la campana de la Bolsa de Madrid, en 2016.",
+    "",
+    "[Ver el vídeo]({enlace_video})",
+    "",
+    "Es tu enlace personal: por favor, no lo compartas.",
+    "",
     "Si no te suscribiste tú, puedes darte de baja con el enlace que aparece al final de este mensaje.",
   ].join("\n"),
 };
