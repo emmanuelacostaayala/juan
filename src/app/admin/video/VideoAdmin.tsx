@@ -16,7 +16,7 @@ export default function VideoAdmin({ current, activeTitle }: { current: { name: 
     setMsg("");
     setProgress(0);
     try {
-      const CHUNK = 3.5 * 1024 * 1024;
+      const CHUNK = 3 * 1024 * 1024; // margen bajo el límite de 4,5 MB de Vercel
       const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
       const total = Math.ceil(f.size / CHUNK);
       const parts: { url: string; size: number }[] = [];
