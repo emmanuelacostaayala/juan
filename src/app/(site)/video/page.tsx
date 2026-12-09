@@ -3,6 +3,7 @@ import VideoGate from "@/components/VideoGate";
 import VideoPlayer from "@/components/VideoPlayer";
 import { r2VideoUrl } from "@/lib/video-r2";
 import { currentVideoViewer } from "@/lib/video-access";
+import { getVideoFile } from "@/lib/video-file";
 import { currentExclusiveVideo, embedUrl, thumbnailUrl } from "@/lib/video";
 
 /*
@@ -33,6 +34,8 @@ export default async function VideoPage({ searchParams }: { searchParams: Promis
   const v = currentExclusiveVideo();
   // Con useR2 y R2 configurado, el vídeo sale de ahí con un enlace que caduca; si no, de YouTube/Vimeo.
   const r2 = viewer && v.useR2 ? r2VideoUrl() : null;
+  // Vídeo subido en /admin/video (archivo propio): si lo hay, se usa en vez de YouTube.
+  const ownFile = viewer && v.file ? await getVideoFile() : null;
 
   return (
     <main style={{ minHeight: "100vh", background: "var(--color-ink)", color: "var(--color-white)", display: "flex", alignItems: "center", padding: "8rem 0 5rem" }}>
@@ -46,7 +49,7 @@ export default async function VideoPage({ searchParams }: { searchParams: Promis
               {v.title}
             </h1>
             <div style={{ position: "relative", aspectRatio: "16 / 9", borderRadius: "var(--radius-md)", overflow: "hidden", background: "#000" }}>
-              {v.file ? (
+              {ownFile ? (
                 <VideoPlayer src="/video/archivo" title={v.title} poster={thumbnailUrl(v)} />
               ) : r2 ? (
                 <VideoPlayer src={r2} title={v.title} />
