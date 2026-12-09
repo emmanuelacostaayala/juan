@@ -37,6 +37,11 @@ async function ensureTable(): Promise<void> {
 
 export async function getWelcomeMessage(): Promise<WelcomeMessage> {
   try {
+    await applyDueWelcomeVersions();
+  } catch (err) {
+    console.error("[welcome] no se pudo aplicar una bienvenida programada", err);
+  }
+  try {
     const rows = await sql<{ key: string; value: string }[]>`
       SELECT key, value FROM site_settings WHERE key IN (${KEY_SUBJECT}, ${KEY_BODY})
     `;
@@ -83,4 +88,77 @@ export async function setWelcomeSentToExistingAt(iso: string): Promise<void> {
     VALUES (${KEY_SENT_EXISTING}, ${iso}, now())
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
   `;
+}
+
+/*
+ * Bienvenida programada (9-dic-2026): «desde tal día y hora, la bienvenida es
+ * esta». Cuando llega la hora, la versión pasa a ser la bienvenida guardada
+ * (site_settings), igual que si se hubiera pulsado «Guardar» en ese momento.
+ * Se aplica al leer la bienvenida y también desde /api/cron/newsletter.
+ */
+
+export type WelcomeVersion = { id: number; starts_at: Date; subject: string; body: string };
+
+let scheduleTableReady: Promise<void> | null = null;
+function ensureScheduleTable(): Promise<void> {
+  if (!scheduleTableReady) {
+    const p: Promise<void> = sql`
+      CREATE TABLE IF NOT EXISTS welcome_schedule (
+        id SERIAL PRIMARY KEY,
+        starts_at TIMESTAMPTZ NOT NULL,
+        subject TEXT NOT NULL,
+        body TEXT NOT NULL,
+        applied_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+      )
+    `
+      .then(() => undefined)
+      .catch((err) => {
+        scheduleTableReady = null;
+        throw err;
+      });
+    scheduleTableReady = p;
+    return p;
+  }
+  return scheduleTableReady;
+}
+
+/* Pasa a «bienvenida actual» la última versión cuya hora ya llegó. */
+export async function applyDueWelcomeVersions(): Promise<number> {
+  await ensureScheduleTable();
+  const due = await sql<WelcomeVersion[]>`
+    UPDATE welcome_schedule SET applied_at = now()
+    WHERE applied_at IS NULL AND starts_at <= now()
+    RETURNING id, starts_at, subject, body
+  `;
+  if (due.length === 0) return 0;
+  const latest = due.reduce((a, b) => (new Date(a.starts_at) > new Date(b.starts_at) ? a : b));
+  await saveWelcomeMessage({ subject: latest.subject, body: latest.body });
+  return due.length;
+}
+
+export async function listWelcomeVersions(): Promise<WelcomeVersion[]> {
+  try {
+    await ensureScheduleTable();
+    return await sql<WelcomeVersion[]>`
+      SELECT id, starts_at, subject, body FROM welcome_schedule
+      WHERE applied_at IS NULL ORDER BY starts_at
+    `;
+  } catch {
+    return [];
+  }
+}
+
+export async function addWelcomeVersion(v: { startsAt: Date; subject: string; body: string }): Promise<void> {
+  await ensureScheduleTable();
+  await sql`
+    INSERT INTO welcome_schedule (starts_at, subject, body)
+    VALUES (${v.startsAt}, ${v.subject}, ${v.body})
+  `;
+}
+
+export async function deleteWelcomeVersion(id: number): Promise<boolean> {
+  await ensureScheduleTable();
+  const rows = await sql`DELETE FROM welcome_schedule WHERE id = ${id} AND applied_at IS NULL RETURNING id`;
+  return rows.length > 0;
 }

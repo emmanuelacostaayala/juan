@@ -2,13 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 import { sql } from "@/lib/db";
-import { mailer, FROM, CONTACT_INBOX } from "@/lib/mail";
 import { getSession } from "@/lib/session";
-import { renderNewsletterEmail } from "@/lib/newsletter-template";
 import { personalize } from "@/lib/personalize";
+import {
+  ensureScheduleColumns,
+  sendOne,
+  sendToAll,
+  sleep,
+  SEND_DELAY_MS,
+  type Sub,
+} from "@/lib/newsletter-send";
+import { isZone, zonedToUtc } from "@/lib/schedule-time";
 import { ensureSubscriberNameColumn } from "@/lib/subscribers";
 import { videoAccessUrl } from "@/lib/video-access";
 import {
+  addWelcomeVersion,
+  deleteWelcomeVersion,
   getWelcomeMessage,
   saveWelcomeMessage,
   setWelcomeSentToExistingAt,
@@ -19,69 +28,34 @@ export type PublishState = {
   error?: string;
   recipients?: number;
   slug?: string;
+  scheduledAt?: string;
+  updated?: boolean;
 };
-
-const SITE = "https://juanandresromero.es";
-// Zoho free SMTP is rate-limited (50–500/h dynamic). Pace sends to keep us
-// well under the floor; for lists >100 we should switch to a transactional
-// email service (Resend/Postmark/SES) or Zoho Campaigns.
-const SEND_DELAY_MS = 250;
 
 function slugify(s: string): string {
   return s
     .toLowerCase()
     .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
+    .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/(^-|-$)+/g, "")
     .slice(0, 80);
 }
 
-function unsubUrl(token: string) {
-  return `${SITE}/unsubscribe?t=${encodeURIComponent(token)}`;
-}
-function unsubPostUrl(token: string) {
-  return `${SITE}/api/unsubscribe?t=${encodeURIComponent(token)}`;
-}
-
-async function sleep(ms: number) {
-  return new Promise<void>((res) => setTimeout(res, ms));
-}
-
-type Sub = { email: string; unsubscribe_token: string };
-
-async function sendOne(
-  sub: Sub,
-  title: string,
-  body: string,
-  coverImageUrl: string | null,
-): Promise<boolean> {
-  const url = unsubUrl(sub.unsubscribe_token);
-  const { html, text } = renderNewsletterEmail({
-    title,
-    body,
-    unsubscribeUrl: url,
-    coverImageUrl,
-  });
-  try {
-    await mailer.sendMail({
-      from: FROM,
-      to: sub.email,
-      subject: title,
-      html,
-      text,
-      headers: {
-        "List-Unsubscribe": `<${unsubPostUrl(sub.unsubscribe_token)}>, <${url}>`,
-        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        "X-Auto-Response-Suppress": "All",
-        Precedence: "bulk",
-      },
-    });
-    return true;
-  } catch (err) {
-    console.error("[newsletter] send failed for", sub.email, err);
-    return false;
+/* Fecha y hora del formulario → instante UTC (o un error para enseñar). */
+function readSchedule(formData: FormData): { when?: Date; error?: string } {
+  const date = String(formData.get("scheduleDate") ?? "");
+  const time = String(formData.get("scheduleTime") ?? "");
+  const tz = String(formData.get("scheduleZone") ?? "Europe/Madrid");
+  if (!date || !time) return { error: "Pon la fecha y la hora del envío." };
+  if (!isZone(tz)) return { error: "Zona horaria no válida." };
+  const when = zonedToUtc(date, time, tz);
+  if (!when) return { error: "Fecha u hora no válidas." };
+  if (when.getTime() < Date.now() + 60_000) {
+    return { error: "Esa hora ya ha pasado (o es dentro de menos de un minuto). Elige una hora futura o «Enviar ahora»." };
   }
+  if (when.getTime() > Date.now() + 366 * 24 * 3600_000) return { error: "Como mucho, un año desde hoy." };
+  return { when };
 }
 
 export async function publishNewsletter(
@@ -94,9 +68,50 @@ export async function publishNewsletter(
   const title = String(formData.get("title") ?? "").trim();
   const body = String(formData.get("body") ?? "").trim();
   const coverImageUrl = String(formData.get("coverImageUrl") ?? "").trim() || null;
-  const sendNow = formData.get("send") === "on";
+  // mode: "now" (enviar ya), "schedule" (programar) o "draft" (guardar sin enviar).
+  // Formularios antiguos solo mandan la casilla «send».
+  const rawMode = String(formData.get("mode") ?? (formData.get("send") === "on" ? "now" : "draft"));
+  const mode = rawMode === "now" || rawMode === "schedule" ? rawMode : "draft";
+  const editId = Number(formData.get("editId") ?? 0) || null;
 
   if (!title || !body) return { ok: false, error: "Título y contenido son obligatorios." };
+
+  let scheduledAt: Date | null = null;
+  if (mode === "schedule") {
+    const r = readSchedule(formData);
+    if (r.error) return { ok: false, error: r.error };
+    scheduledAt = r.when!;
+  }
+
+  await ensureScheduleColumns();
+
+  // Editar una publicación programada o borrador que aún no ha salido.
+  if (editId) {
+    const rows = await sql<{ id: number }[]>`
+      UPDATE newsletter_posts
+      SET title = ${title}, body = ${body}, cover_image_url = ${coverImageUrl},
+          scheduled_at = ${scheduledAt}
+      WHERE id = ${editId} AND sent_at IS NULL AND sending_started_at IS NULL
+      RETURNING id
+    `;
+    if (rows.length === 0) {
+      return { ok: false, error: "Esa publicación ya se ha enviado o se está enviando: no se puede cambiar." };
+    }
+    if (mode === "now") {
+      const claimed = await sql<{ id: number }[]>`
+        UPDATE newsletter_posts SET sending_started_at = now()
+        WHERE id = ${editId} AND sent_at IS NULL AND sending_started_at IS NULL
+        RETURNING id
+      `;
+      if (claimed.length === 0) return { ok: false, error: "Ya se está enviando." };
+      const recipients = await sendToAll(title, body, coverImageUrl);
+      await sql`UPDATE newsletter_posts SET sent_at = now(), recipients_count = ${recipients} WHERE id = ${editId}`;
+      revalidatePath("/admin");
+      return { ok: true, recipients, updated: true };
+    }
+    revalidatePath("/admin");
+    return { ok: true, updated: true, scheduledAt: scheduledAt?.toISOString() };
+  }
 
   const baseSlug = slugify(title) || `post-${Date.now()}`;
   let slug = baseSlug;
@@ -111,54 +126,40 @@ export async function publishNewsletter(
   }
 
   let recipients = 0;
-
-  if (sendNow) {
-    const subs = await sql<Sub[]>`
-      SELECT email, unsubscribe_token
-      FROM subscribers
-      WHERE status = 'active' AND unsubscribe_token IS NOT NULL
-    `;
-
-    // Sequential with small delay — gentle on Zoho's rate limit and on
-    // spam-pattern detectors. Sleep BEFORE each send except the first.
-    for (let i = 0; i < subs.length; i++) {
-      if (i > 0) await sleep(SEND_DELAY_MS);
-      const ok = await sendOne(subs[i], title, body, coverImageUrl);
-      if (ok) recipients++;
-    }
-
-    // Internal preview copy to info@ — uses a sentinel token so the
-    // unsubscribe link in the preview won't unsubscribe a real subscriber.
-    const { html: previewHtml, text: previewText } = renderNewsletterEmail({
-      title,
-      body,
-      unsubscribeUrl: `${SITE}/unsubscribe`,
-      coverImageUrl,
-      isPreview: true,
-      recipientsCount: recipients,
-    });
-    try {
-      await mailer.sendMail({
-        from: FROM,
-        to: CONTACT_INBOX,
-        subject: `[Copia] ${title}`,
-        html: previewHtml,
-        text: previewText,
-      });
-    } catch (err) {
-      console.error("[newsletter] preview copy failed", err);
-    }
-  }
-
-  const sentAt = sendNow ? new Date() : null;
+  if (mode === "now") recipients = await sendToAll(title, body, coverImageUrl);
+  const sentAt = mode === "now" ? new Date() : null;
 
   await sql`
-    INSERT INTO newsletter_posts (slug, title, body, cover_image_url, sent_at, recipients_count)
-    VALUES (${slug}, ${title}, ${body}, ${coverImageUrl}, ${sentAt}, ${sendNow ? recipients : null})
+    INSERT INTO newsletter_posts
+      (slug, title, body, cover_image_url, sent_at, recipients_count, scheduled_at, sending_started_at)
+    VALUES (${slug}, ${title}, ${body}, ${coverImageUrl}, ${sentAt}, ${mode === "now" ? recipients : null},
+            ${scheduledAt}, ${sentAt})
   `;
 
   revalidatePath("/admin");
-  return { ok: true, recipients, slug };
+  return { ok: true, recipients, slug, scheduledAt: scheduledAt?.toISOString() };
+}
+
+export type ScheduleActionState = { ok: boolean; error?: string };
+
+/* «Cancelar envío» de una publicación programada: queda como borrador. */
+export async function cancelScheduled(
+  _prev: ScheduleActionState | null,
+  formData: FormData,
+): Promise<ScheduleActionState> {
+  const session = await getSession();
+  if (!session) return { ok: false, error: "Sesión expirada." };
+  const id = Number(formData.get("id") ?? 0);
+  if (!id) return { ok: false, error: "Falta la publicación." };
+  await ensureScheduleColumns();
+  const rows = await sql<{ id: number }[]>`
+    UPDATE newsletter_posts SET scheduled_at = NULL
+    WHERE id = ${id} AND sent_at IS NULL AND sending_started_at IS NULL
+    RETURNING id
+  `;
+  if (rows.length === 0) return { ok: false, error: "Ya se ha enviado o se está enviando." };
+  revalidatePath("/admin");
+  return { ok: true };
 }
 
 export type WelcomeState = { ok: boolean; error?: string };
@@ -231,4 +232,43 @@ export async function sendWelcomeToExisting(
 
   revalidatePath("/admin");
   return { ok: true, recipients };
+}
+
+/* «Programar esta bienvenida»: el texto del editor pasa a ser la bienvenida
+   desde el día y la hora elegidos. Hasta entonces sigue la actual. */
+export async function scheduleWelcome(
+  _prev: ScheduleActionState | null,
+  formData: FormData,
+): Promise<ScheduleActionState> {
+  const session = await getSession();
+  if (!session) return { ok: false, error: "Sesión expirada." };
+  const subject = String(formData.get("title") ?? "").trim();
+  const body = String(formData.get("body") ?? "").trim();
+  if (!subject || !body) return { ok: false, error: "Asunto y contenido son obligatorios." };
+  if (subject.length > 140) return { ok: false, error: "El asunto es demasiado largo (máx. 140 caracteres)." };
+  if (body.length > 20000) return { ok: false, error: "El contenido es demasiado largo." };
+  const r = readSchedule(formData);
+  if (r.error) return { ok: false, error: r.error };
+  try {
+    await addWelcomeVersion({ startsAt: r.when!, subject, body });
+  } catch (err) {
+    console.error("[welcome] no se pudo programar", err);
+    return { ok: false, error: "No se pudo programar. Inténtalo de nuevo en unos minutos." };
+  }
+  revalidatePath("/admin");
+  return { ok: true };
+}
+
+export async function cancelWelcomeVersion(
+  _prev: ScheduleActionState | null,
+  formData: FormData,
+): Promise<ScheduleActionState> {
+  const session = await getSession();
+  if (!session) return { ok: false, error: "Sesión expirada." };
+  const id = Number(formData.get("id") ?? 0);
+  if (!id || !(await deleteWelcomeVersion(id))) {
+    return { ok: false, error: "Esa bienvenida ya está activa o ya no existe." };
+  }
+  revalidatePath("/admin");
+  return { ok: true };
 }

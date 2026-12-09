@@ -50,3 +50,17 @@ CREATE TABLE IF NOT EXISTS site_settings (
 -- Nombre y apellidos del suscriptor (los pide el formulario desde el 18-nov-2026).
 ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS name TEXT;
 ALTER TABLE subscribers ADD COLUMN IF NOT EXISTS last_name TEXT;
+
+-- Newsletter programada (9-dic-2026): hora de envío y «reserva» del envío.
+ALTER TABLE newsletter_posts ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ;
+ALTER TABLE newsletter_posts ADD COLUMN IF NOT EXISTS sending_started_at TIMESTAMPTZ;
+
+-- Bienvenida programada (9-dic-2026): versiones que pasan a ser la bienvenida desde starts_at.
+CREATE TABLE IF NOT EXISTS welcome_schedule (
+  id SERIAL PRIMARY KEY,
+  starts_at TIMESTAMPTZ NOT NULL,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  applied_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
