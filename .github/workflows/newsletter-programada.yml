@@ -1,0 +1,21 @@
+# Cada 5 minutos avisa a la web para que envíe las newsletters programadas
+# cuya hora ya ha llegado (ver src/app/api/cron/newsletter/route.ts).
+# GitHub puede retrasar unos minutos los avisos programados.
+name: Newsletter programada
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+jobs:
+  enviar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Enviar las newsletters que toquen
+        env:
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          if [ -n "$CRON_SECRET" ]; then AUTH="Authorization: Bearer $CRON_SECRET"; else AUTH="X-Cron: 1"; fi
+          curl -fsS --max-time 90 -H "$AUTH" https://juanandresromero.es/api/cron/newsletter

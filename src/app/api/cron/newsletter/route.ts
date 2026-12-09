@@ -1,0 +1,33 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { sendDueScheduled } from "@/lib/newsletter-send";
+import { applyDueWelcomeVersions } from "@/lib/welcome";
+
+/*
+ * Aviso periódico (cada 5 min, desde .github/workflows/newsletter-programada.yml):
+ * envía las newsletters programadas cuya hora ya llegó y activa la bienvenida
+ * programada que toque. No hace nada más: solo
+ * puede enviar lo que se programó en /admin, y nunca dos veces. Si CRON_SECRET
+ * está configurado en Vercel, exige «Authorization: Bearer <CRON_SECRET>».
+ */
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+export const maxDuration = 60;
+
+async function handle(req: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  if (secret && req.headers.get("authorization") !== `Bearer ${secret}`) {
+    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  }
+  try {
+    const welcome = await applyDueWelcomeVersions();
+    const sent = await sendDueScheduled();
+    return NextResponse.json({ ok: true, sent, welcome });
+  } catch (err) {
+    console.error("[newsletter] cron failed", err);
+    return NextResponse.json({ ok: false }, { status: 500 });
+  }
+}
+
+export const GET = handle;
+export const POST = handle;

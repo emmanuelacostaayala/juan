@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { sql } from "@/lib/db";
-import { getWelcomeMessage, getWelcomeSentToExistingAt } from "@/lib/welcome";
+import { ensureScheduleColumns } from "@/lib/newsletter-send";
+import { getWelcomeMessage, getWelcomeSentToExistingAt, listWelcomeVersions } from "@/lib/welcome";
 import AdminDashboard from "./AdminDashboard";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ export default async function AdminPage() {
   `;
   const subscribers = subRows[0]?.count ?? 0;
 
+  await ensureScheduleColumns();
   const posts = await sql<
     {
       id: number;
@@ -26,9 +28,14 @@ export default async function AdminPage() {
       sent_at: Date | null;
       recipients_count: number | null;
       created_at: Date;
+      scheduled_at: Date | null;
+      sending_started_at: Date | null;
+      body: string;
+      cover_image_url: string | null;
     }[]
   >`
-    SELECT id, slug, title, sent_at, recipients_count, created_at
+    SELECT id, slug, title, sent_at, recipients_count, created_at,
+           scheduled_at, sending_started_at, body, cover_image_url
     FROM newsletter_posts
     ORDER BY created_at DESC
     LIMIT 30
@@ -36,6 +43,12 @@ export default async function AdminPage() {
 
   const welcome = await getWelcomeMessage();
   const welcomeSentAt = await getWelcomeSentToExistingAt();
+  const welcomeVersions = (await listWelcomeVersions()).map((v) => ({
+    id: v.id,
+    startsAt: new Date(v.starts_at).toISOString(),
+    subject: v.subject,
+    body: v.body,
+  }));
 
   return (
     <AdminDashboard
@@ -44,6 +57,7 @@ export default async function AdminPage() {
       posts={posts}
       welcome={welcome}
       welcomeSentAt={welcomeSentAt}
+      welcomeVersions={welcomeVersions}
     />
   );
 }

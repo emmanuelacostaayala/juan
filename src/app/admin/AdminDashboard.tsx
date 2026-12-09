@@ -3,12 +3,17 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import {
   publishNewsletter,
+  cancelScheduled,
+  scheduleWelcome,
+  cancelWelcomeVersion,
   saveWelcome,
   sendWelcomeToExisting,
   type PublishState,
   type WelcomeState,
   type WelcomeBroadcastState,
+  type ScheduleActionState,
 } from "@/app/actions/admin-newsletter";
+import { ZONES, formatBoth, utcToZonedParts, zonedToUtc } from "@/lib/schedule-time";
 import { logoutAdmin } from "@/app/actions/admin-auth";
 import { TEMPLATES, getTemplate } from "@/lib/newsletter-templates";
 import { personalize } from "@/lib/personalize";
@@ -16,6 +21,9 @@ import { personalize } from "@/lib/personalize";
 const initial: PublishState = { ok: false };
 const initialWelcome: WelcomeState = { ok: false };
 const initialBroadcast: WelcomeBroadcastState = { ok: false };
+const initialCancel: ScheduleActionState = { ok: false };
+
+type SendMode = "now" | "schedule" | "draft";
 
 // PNG y fotos grandes: se reducen a JPG de máx. 2000 px antes de subir,
 // para no pasar el límite de 4,5 MB por petición de Vercel y que el
@@ -64,7 +72,24 @@ type Post = {
   sent_at: Date | null;
   recipients_count: number | null;
   created_at: Date;
+  scheduled_at: Date | null;
+  sending_started_at: Date | null;
+  body: string;
+  cover_image_url: string | null;
 };
+
+function postStatus(p: Post): "sent" | "sending" | "scheduled" | "draft" {
+  if (p.sent_at) return "sent";
+  if (p.sending_started_at) return "sending";
+  if (p.scheduled_at) return "scheduled";
+  return "draft";
+}
+
+/* Mañana a las 10:00, hora de España: valor inicial del «Programar». */
+function defaultSchedule(): { date: string; time: string } {
+  const tomorrow = new Date(Date.now() + 24 * 3600_000);
+  return { date: utcToZonedParts(tomorrow, "Europe/Madrid").date, time: "10:00" };
+}
 
 export default function AdminDashboard({
   email,
@@ -72,12 +97,14 @@ export default function AdminDashboard({
   posts,
   welcome,
   welcomeSentAt,
+  welcomeVersions,
 }: {
   email: string;
   subscribers: number;
   posts: Post[];
   welcome: { subject: string; body: string };
   welcomeSentAt: string | null;
+  welcomeVersions: { id: number; startsAt: string; subject: string; body: string }[];
 }) {
   const [state, action, pending] = useActionState(publishNewsletter, initial);
   const [welcomeState, welcomeAction, welcomePending] = useActionState(
@@ -89,6 +116,16 @@ export default function AdminDashboard({
     initialBroadcast,
   );
   const [confirmBroadcast, setConfirmBroadcast] = useState(false);
+  const [cancelState, cancelAction, cancelPending] = useActionState(cancelScheduled, initialCancel);
+  const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
+  const [wSchedState, wSchedAction, wSchedPending] = useActionState(scheduleWelcome, initialCancel);
+  const [wCancelState, wCancelAction, wCancelPending] = useActionState(cancelWelcomeVersion, initialCancel);
+  const [mode, setMode] = useState<SendMode>("now");
+  const [scheduleDate, setScheduleDate] = useState(() => defaultSchedule().date);
+  const [scheduleTime, setScheduleTime] = useState(() => defaultSchedule().time);
+  const [scheduleZone, setScheduleZone] = useState<string>("Europe/Madrid");
+  const [editId, setEditId] = useState<number | null>(null);
+  const composeRef = useRef<HTMLElement | null>(null);
   const [templateId, setTemplateId] = useState("blank");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -103,6 +140,52 @@ export default function AdminDashboard({
     }
   }, [welcomeState, title, body]);
   const [coverImageUrl, setCoverImageUrl] = useState("");
+  // Tras guardar los cambios de una publicación que se estaba editando, se vuelve a «Nueva».
+  const lastPublishState = useRef(state);
+  useEffect(() => {
+    if (state !== lastPublishState.current) {
+      lastPublishState.current = state;
+      if (state.ok && state.updated) {
+        setEditId(null);
+        setTitle("");
+        setBody("");
+        setCoverImageUrl("");
+        setMode("now");
+      }
+    }
+  }, [state]);
+
+  const scheduledWhen =
+    mode === "schedule" ? zonedToUtc(scheduleDate, scheduleTime, scheduleZone) : null;
+  const scheduledPosts = posts
+    .filter((p) => postStatus(p) === "scheduled")
+    .sort((a, b) => new Date(a.scheduled_at!).getTime() - new Date(b.scheduled_at!).getTime());
+
+  function startEditing(p: Post) {
+    setTemplateId("blank");
+    setEditId(p.id);
+    setTitle(p.title);
+    setBody(p.body);
+    setCoverImageUrl(p.cover_image_url ?? "");
+    if (p.scheduled_at) {
+      const when = new Date(p.scheduled_at);
+      const parts = utcToZonedParts(when, scheduleZone);
+      setScheduleDate(parts.date);
+      setScheduleTime(parts.time);
+      setMode("schedule");
+    } else {
+      setMode("draft");
+    }
+    composeRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function stopEditing() {
+    setEditId(null);
+    setTitle("");
+    setBody("");
+    setCoverImageUrl("");
+    setMode("now");
+  }
   const [uploading, setUploading] = useState<"cover" | "inline" | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [previewHtml, setPreviewHtml] = useState<string>("");
@@ -139,15 +222,12 @@ export default function AdminDashboard({
           method: "POST",
           headers: { "Content-Type": "application/json" },
           // En la bienvenida, la vista previa muestra un suscriptor de ejemplo.
-          body: JSON.stringify(
-            templateId === WELCOME_ID
-              ? {
-                  title: personalize(title, PREVIEW_PERSON),
-                  body: personalize(body, PREVIEW_PERSON),
-                  coverImageUrl,
-                }
-              : { title, body, coverImageUrl },
-          ),
+          // Todos los envíos se personalizan ({nombre}, {enlace_video}…).
+          body: JSON.stringify({
+            title: personalize(title, PREVIEW_PERSON),
+            body: personalize(body, PREVIEW_PERSON),
+            coverImageUrl,
+          }),
         });
         if (res.ok) {
           const j = await res.json();
@@ -255,10 +335,10 @@ export default function AdminDashboard({
         </div>
       </section>
 
-      <section className="admin__compose">
+      <section className="admin__compose" ref={composeRef}>
         <div className="admin__compose-head">
           <h2 className="admin__h2">
-            {isWelcome ? "Mensaje de bienvenida" : "Nueva publicación"}
+            {isWelcome ? "Mensaje de bienvenida" : editId ? "Editar publicación" : "Nueva publicación"}
           </h2>
           <label className="admin__tpl-select">
             <span>Plantilla</span>
@@ -279,6 +359,15 @@ export default function AdminDashboard({
 
         <div className="admin__split">
           <form action={isWelcome ? welcomeAction : action} className="admin__form">
+            {!isWelcome && editId && (
+              <div className="admin__editing">
+                <span>Estás editando una publicación que aún no ha salido.</span>
+                <button type="button" className="admin__link-btn admin__link-btn--muted" onClick={stopEditing}>
+                  Dejar de editar
+                </button>
+              </div>
+            )}
+            {!isWelcome && editId && <input type="hidden" name="editId" value={editId} />}
             <label className="admin__label">
               <span>{isWelcome ? "Asunto" : "Título"}</span>
               <input
@@ -386,6 +475,67 @@ export default function AdminDashboard({
                 </button>
 
                 <div className="admin__broadcast">
+                  <p className="admin__broadcast-title">Programar un cambio de bienvenida</p>
+                  <p className="admin__broadcast-text">
+                    El texto de arriba pasará a ser la bienvenida desde el día y la hora que elijas.
+                    Hasta entonces sigue la actual. Puedes dejar varias programadas (una por semana, por ejemplo).
+                  </p>
+                  <div className="admin__when-fields">
+                    <label className="admin__label">
+                      <span>Desde el día</span>
+                      <input type="date" name="scheduleDate" className="admin__input"
+                        value={scheduleDate} onChange={(e) => setScheduleDate(e.target.value)} />
+                    </label>
+                    <label className="admin__label">
+                      <span>Hora</span>
+                      <input type="time" name="scheduleTime" className="admin__input" step={300}
+                        value={scheduleTime} onChange={(e) => setScheduleTime(e.target.value)} />
+                    </label>
+                    <label className="admin__label">
+                      <span>Zona horaria</span>
+                      <select name="scheduleZone" className="admin__input" value={scheduleZone}
+                        onChange={(e) => setScheduleZone(e.target.value)}>
+                        {ZONES.map((z) => (
+                          <option key={z.id} value={z.id}>{z.label}</option>
+                        ))}
+                      </select>
+                    </label>
+                  </div>
+                  {(() => {
+                    const w = zonedToUtc(scheduleDate, scheduleTime, scheduleZone);
+                    return w ? <p className="admin__when-summary">Desde el {formatBoth(w)}.</p> : null;
+                  })()}
+                  {wSchedState.error && <p className="admin__error" role="alert">{wSchedState.error}</p>}
+                  {wSchedState.ok && <p className="admin__success" role="status">Bienvenida programada.</p>}
+                  <button type="submit" formAction={wSchedAction} className="admin__file-btn" disabled={wSchedPending}>
+                    {wSchedPending ? "Programando…" : "Programar esta bienvenida"}
+                  </button>
+                  {welcomeVersions.length > 0 && (
+                    <ul className="admin__list admin__wlist">
+                      {welcomeVersions.map((v) => (
+                        <li key={v.id} className="admin__item">
+                          <div>
+                            <p className="admin__item-title">{v.subject}</p>
+                            <p className="admin__item-meta">Desde el {formatBoth(new Date(v.startsAt))}</p>
+                          </div>
+                          <div className="admin__item-actions">
+                            <button type="button" className="admin__small-btn"
+                              onClick={() => { setTitle(v.subject); setBody(v.body); }}>
+                              Ver en el editor
+                            </button>
+                            <button type="submit" name="id" value={v.id} formAction={wCancelAction}
+                              className="admin__link-btn" disabled={wCancelPending}>
+                              Quitar
+                            </button>
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {wCancelState.error && <p className="admin__error" role="alert">{wCancelState.error}</p>}
+                </div>
+
+                <div className="admin__broadcast">
                   <p className="admin__broadcast-title">Suscriptores actuales</p>
                   <p className="admin__broadcast-text">
                     Envía el mensaje de bienvenida guardado a los {subscribers} suscriptor
@@ -449,22 +599,100 @@ export default function AdminDashboard({
               </>
             ) : (
             <>
-            <label className="admin__check">
-              <input type="checkbox" name="send" defaultChecked />
-              <span>Enviar por email a los suscriptores activos ahora</span>
-            </label>
+            <input type="hidden" name="mode" value={mode} />
+            <fieldset className="admin__when">
+              <legend className="admin__when-legend">¿Cuándo sale?</legend>
+              <div className="admin__when-options">
+                {([
+                  ["now", "Enviar ahora"],
+                  ["schedule", "Programar"],
+                  ["draft", "Guardar borrador"],
+                ] as [SendMode, string][]).map(([id, label]) => (
+                  <label key={id} className={`admin__when-opt ${mode === id ? "is-on" : ""}`}>
+                    <input
+                      type="radio"
+                      name="modeRadio"
+                      value={id}
+                      checked={mode === id}
+                      onChange={() => setMode(id)}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
+
+              {mode === "schedule" && (
+                <div className="admin__when-fields">
+                  <label className="admin__label">
+                    <span>Día</span>
+                    <input
+                      type="date"
+                      name="scheduleDate"
+                      className="admin__input"
+                      required
+                      value={scheduleDate}
+                      onChange={(e) => setScheduleDate(e.target.value)}
+                    />
+                  </label>
+                  <label className="admin__label">
+                    <span>Hora</span>
+                    <input
+                      type="time"
+                      name="scheduleTime"
+                      className="admin__input"
+                      required
+                      step={300}
+                      value={scheduleTime}
+                      onChange={(e) => setScheduleTime(e.target.value)}
+                    />
+                  </label>
+                  <label className="admin__label">
+                    <span>Zona horaria</span>
+                    <select
+                      name="scheduleZone"
+                      className="admin__input"
+                      value={scheduleZone}
+                      onChange={(e) => setScheduleZone(e.target.value)}
+                    >
+                      {ZONES.map((z) => (
+                        <option key={z.id} value={z.id}>{z.label}</option>
+                      ))}
+                    </select>
+                  </label>
+                </div>
+              )}
+              {mode === "schedule" && (
+                <p className="admin__when-summary">
+                  {scheduledWhen
+                    ? scheduledWhen.getTime() < Date.now() + 60_000
+                      ? "Esa hora ya ha pasado: elige una hora futura."
+                      : `Saldrá el ${formatBoth(scheduledWhen)} (puede tardar hasta ~10 min).`
+                    : "Elige día y hora."}
+                </p>
+              )}
+            </fieldset>
 
             {state.error && <p className="admin__error" role="alert">{state.error}</p>}
             {state.ok && (
               <p className="admin__success" role="status">
-                {state.recipients
-                  ? `Publicación creada y enviada a ${state.recipients} suscriptor(es).`
-                  : "Publicación guardada como borrador."}
+                {state.scheduledAt
+                  ? `Programada: saldrá el ${formatBoth(new Date(state.scheduledAt))}.`
+                  : state.recipients
+                    ? `Publicación enviada a ${state.recipients} suscriptor(es).`
+                    : state.updated
+                      ? "Cambios guardados."
+                      : "Publicación guardada como borrador."}
               </p>
             )}
 
             <button type="submit" className="admin__submit" disabled={pending}>
-              {pending ? "Publicando…" : "Publicar"}
+              {pending
+                ? mode === "now" ? "Enviando…" : "Guardando…"
+                : mode === "now"
+                  ? `Enviar ahora a ${subscribers} suscriptor${subscribers === 1 ? "" : "es"}`
+                  : mode === "schedule"
+                    ? editId ? "Guardar y programar" : "Programar envío"
+                    : editId ? "Guardar como borrador" : "Guardar borrador"}
             </button>
             </>
             )}
@@ -486,6 +714,56 @@ export default function AdminDashboard({
       </section>
 
       <section className="admin__posts">
+        <h2 className="admin__h2">Programadas</h2>
+        {cancelState.error && <p className="admin__error" role="alert">{cancelState.error}</p>}
+        {scheduledPosts.length === 0 ? (
+          <p className="admin__empty">No hay ninguna newsletter programada.</p>
+        ) : (
+          <ul className="admin__list">
+            {scheduledPosts.map((p) => (
+              <li key={p.id} className="admin__item">
+                <div>
+                  <p className="admin__item-title">{p.title}</p>
+                  <p className="admin__item-meta">Sale el {formatBoth(new Date(p.scheduled_at!))}</p>
+                </div>
+                <div className="admin__item-actions">
+                  {confirmCancelId === p.id ? (
+                    <form action={cancelAction} className="admin__item-actions">
+                      <input type="hidden" name="id" value={p.id} />
+                      <button type="submit" className="admin__link-btn" disabled={cancelPending}>
+                        {cancelPending ? "Cancelando…" : "Sí, cancelar el envío"}
+                      </button>
+                      <button
+                        type="button"
+                        className="admin__link-btn admin__link-btn--muted"
+                        onClick={() => setConfirmCancelId(null)}
+                      >
+                        No
+                      </button>
+                    </form>
+                  ) : (
+                    <>
+                      <button type="button" className="admin__small-btn" onClick={() => startEditing(p)}>
+                        Editar / cambiar hora
+                      </button>
+                      <button
+                        type="button"
+                        className="admin__link-btn"
+                        onClick={() => setConfirmCancelId(p.id)}
+                      >
+                        Cancelar envío
+                      </button>
+                    </>
+                  )}
+                  <span className="admin__badge is-scheduled">Programada</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section className="admin__posts">
         <h2 className="admin__h2">Publicaciones</h2>
         {posts.length === 0 ? (
           <p className="admin__empty">Aún no has publicado nada.</p>
@@ -497,13 +775,24 @@ export default function AdminDashboard({
                   <p className="admin__item-title">{p.title}</p>
                   <p className="admin__item-meta">
                     {p.sent_at
-                      ? `Enviado · ${new Date(p.sent_at).toLocaleString("es-ES")} · ${p.recipients_count ?? 0} destinatarios`
-                      : `Borrador · ${new Date(p.created_at).toLocaleString("es-ES")}`}
+                      ? `Enviado · ${new Date(p.sent_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })} (España) · ${p.recipients_count ?? 0} destinatarios`
+                      : p.sending_started_at
+                        ? "Enviándose ahora…"
+                        : p.scheduled_at
+                          ? `Programada · ${formatBoth(new Date(p.scheduled_at))}`
+                          : `Borrador · ${new Date(p.created_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })} (España)`}
                   </p>
                 </div>
-                <span className={`admin__badge ${p.sent_at ? "is-sent" : "is-draft"}`}>
-                  {p.sent_at ? "Enviado" : "Borrador"}
-                </span>
+                <div className="admin__item-actions">
+                  {postStatus(p) === "draft" && (
+                    <button type="button" className="admin__small-btn" onClick={() => startEditing(p)}>
+                      Editar / programar
+                    </button>
+                  )}
+                  <span className={`admin__badge is-${postStatus(p)}`}>
+                    {{ sent: "Enviado", sending: "Enviando", scheduled: "Programada", draft: "Borrador" }[postStatus(p)]}
+                  </span>
+                </div>
               </li>
             ))}
           </ul>
@@ -877,6 +1166,65 @@ export default function AdminDashboard({
         }
         .admin__badge.is-sent { background: #def4e8; color: #14855e; }
         .admin__badge.is-draft { background: #f1efeb; color: #888; }
+        .admin__badge.is-scheduled { background: #e3eeff; color: #0657c9; }
+        .admin__badge.is-sending { background: #fff4d6; color: #8a6100; }
+        .admin__item-actions { display: flex; align-items: center; gap: 0.9rem; flex-wrap: wrap; justify-content: flex-end; }
+        .admin__small-btn {
+          background: transparent;
+          border: 1px solid rgba(0,0,0,0.18);
+          border-radius: var(--radius-sm);
+          padding: 0.4rem 0.75rem;
+          font-size: var(--fs-13);
+          cursor: pointer;
+        }
+        .admin__small-btn:hover { background: rgba(0,0,0,0.05); }
+        .admin__posts + .admin__posts { margin-top: 2.5rem; }
+        .admin__broadcast .admin__when-fields { width: 100%; }
+        .admin__wlist { width: 100%; }
+        .admin__editing {
+          display: flex;
+          justify-content: space-between;
+          gap: 1rem;
+          padding: 0.75rem 1rem;
+          background: #e3eeff;
+          border-radius: var(--radius-md);
+          font-size: var(--fs-13);
+        }
+        .admin__when {
+          border: 1px solid rgba(0,0,0,0.1);
+          border-radius: var(--radius-md);
+          padding: 1rem 1.25rem 1.25rem;
+          margin: 0;
+          display: flex;
+          flex-direction: column;
+          gap: 0.9rem;
+        }
+        .admin__when-legend {
+          padding: 0 0.4rem;
+          font-size: var(--fs-13);
+          font-weight: 600;
+          letter-spacing: 0.04em;
+          text-transform: uppercase;
+        }
+        .admin__when-options { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+        .admin__when-opt {
+          display: flex;
+          align-items: center;
+          gap: 0.4rem;
+          padding: 0.55rem 0.9rem;
+          border: 1px solid rgba(0,0,0,0.15);
+          border-radius: var(--radius-pill);
+          font-size: var(--fs-14);
+          cursor: pointer;
+        }
+        .admin__when-opt.is-on { border-color: var(--color-ink); background: var(--color-ink); color: var(--color-white); }
+        .admin__when-opt input { accent-color: #0678ff; }
+        .admin__when-fields {
+          display: grid;
+          grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+          gap: 0.75rem;
+        }
+        .admin__when-summary { margin: 0; font-size: var(--fs-14); font-weight: 600; color: #0657c9; }
         .admin__empty { color: var(--fg-muted); }
       `}</style>
     </div>
