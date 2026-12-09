@@ -1,20 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { subscriberFromToken, videoAccessToken, VIDEO_COOKIE, VIDEO_COOKIE_MAX_AGE } from "@/lib/video-access";
 
-/* Enlace personal del email: si es de un suscriptor activo, deja la cookie y
-   lleva al vídeo. Si no, lleva a /video, donde se pide suscribirse. */
+/* Enlace personal del email: ya no abre el vídeo directamente. Lleva a /video con
+   el enlace, donde se pide el código que se envía al correo del suscriptor. Así,
+   si alguien reenvía su enlace, quien lo recibe no puede entrar. */
 export async function GET(req: NextRequest) {
   const url = new URL("/video", req.url);
-  const email = await subscriberFromToken(req.nextUrl.searchParams.get("t"));
-  const res = NextResponse.redirect(url);
-  if (email) {
-    res.cookies.set(VIDEO_COOKIE, videoAccessToken(email), {
-      httpOnly: true,
-      secure: true,
-      sameSite: "lax",
-      path: "/",
-      maxAge: VIDEO_COOKIE_MAX_AGE,
-    });
-  }
-  return res;
+  const t = req.nextUrl.searchParams.get("t");
+  if (t) url.searchParams.set("t", t);
+  return NextResponse.redirect(url);
 }

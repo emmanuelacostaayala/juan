@@ -3,12 +3,14 @@ import VideoGate from "@/components/VideoGate";
 import VideoPlayer from "@/components/VideoPlayer";
 import { r2VideoUrl } from "@/lib/video-r2";
 import { currentVideoViewer } from "@/lib/video-access";
-import { EXCLUSIVE_VIDEO, embedUrl, thumbnailUrl } from "@/lib/video";
+import { getVideoFile } from "@/lib/video-file";
+import { currentExclusiveVideo, embedUrl, thumbnailUrl } from "@/lib/video";
 
 /*
- * Vídeo exclusivo para suscriptores. Se ve solo con acceso (enlace personal del
- * email o suscribiéndose aquí). Sin acceso, se pide suscribirse: si alguien pasa
- * el enlace, quien lo recibe tiene que apuntarse a la newsletter para verlo.
+ * Vídeo exclusivo para suscriptores. Para verlo siempre hay que confirmar el
+ * correo con un código de 6 cifras que llega a ese correo (desde el enlace
+ * personal del email o escribiendo el correo aquí). Un enlace reenviado no
+ * abre el vídeo: el código llega al suscriptor, no a quien lo recibe.
  */
 
 export const dynamic = "force-dynamic";
@@ -25,11 +27,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default async function VideoPage() {
+export default async function VideoPage({ searchParams }: { searchParams: Promise<{ t?: string | string[] }> }) {
+  const { t } = await searchParams;
+  const linkToken = typeof t === "string" ? t : undefined;
   const viewer = await currentVideoViewer();
-  const v = EXCLUSIVE_VIDEO;
-  // Con R2 configurado, el vídeo sale de ahí con un enlace que caduca; si no, de YouTube.
-  const r2 = viewer ? r2VideoUrl() : null;
+  const v = currentExclusiveVideo();
+  // Con useR2 y R2 configurado, el vídeo sale de ahí con un enlace que caduca; si no, de YouTube/Vimeo.
+  const r2 = viewer && v.useR2 ? r2VideoUrl() : null;
+  // Vídeo subido en /admin/video (archivo propio): si lo hay, se usa en vez de YouTube.
+  const ownFile = viewer && v.file ? await getVideoFile() : null;
 
   return (
     <main style={{ minHeight: "100vh", background: "var(--color-ink)", color: "var(--color-white)", display: "flex", alignItems: "center", padding: "8rem 0 5rem" }}>
@@ -43,7 +49,9 @@ export default async function VideoPage() {
               {v.title}
             </h1>
             <div style={{ position: "relative", aspectRatio: "16 / 9", borderRadius: "var(--radius-md)", overflow: "hidden", background: "#000" }}>
-              {r2 ? (
+              {ownFile ? (
+                <VideoPlayer src="/video/archivo" title={v.title} poster={thumbnailUrl(v)} />
+              ) : r2 ? (
                 <VideoPlayer src={r2} title={v.title} />
               ) : (
                 <iframe
@@ -61,7 +69,7 @@ export default async function VideoPage() {
             </p>
           </div>
         ) : (
-          <VideoGate title={v.title} thumbnail={thumbnailUrl(v)} />
+          <VideoGate title={v.title} thumbnail={thumbnailUrl(v)} linkToken={linkToken} />
         )}
       </div>
     </main>

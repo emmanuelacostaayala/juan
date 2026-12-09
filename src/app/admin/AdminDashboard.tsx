@@ -322,6 +322,7 @@ export default function AdminDashboard({
         </div>
         <a className="admin__edit-site" href="/admin/editor">Editar la web →</a>
         <a className="admin__edit-site" href="/admin/material">Material JAR →</a>
+        <a className="admin__edit-site" href="/admin/video">Vídeo exclusivo →</a>
       </section>
 
       <section className="admin__stats">

@@ -1,0 +1,72 @@
+"use client";
+
+import { useState } from "react";
+import { upload } from "@vercel/blob/client";
+import { saveVideoFileAction } from "./actions";
+
+/* Panel para subir el vídeo exclusivo de la newsletter a la web (sin YouTube). */
+export default function VideoAdmin({ current, activeTitle }: { current: { name: string; updatedAt: string } | null; activeTitle: string }) {
+  const [file, setFile] = useState(current);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [msg, setMsg] = useState<string>("");
+  const [preview, setPreview] = useState(0);
+
+  const onPick = async (files: FileList | null) => {
+    const f = files?.[0];
+    if (!f) return;
+    setMsg("");
+    setProgress(0);
+    try {
+      const ext = f.name.split(".").pop()?.toLowerCase() || "mp4";
+      const r = await upload(`video-exclusivo/video.${ext}`, f, {
+        access: "public",
+        handleUploadUrl: "/api/admin/video/upload",
+        multipart: f.size > 20 * 1024 * 1024,
+        onUploadProgress: (p) => setProgress(Math.round(p.percentage)),
+      });
+      await saveVideoFileAction(r.url, f.name);
+      setFile({ name: f.name, updatedAt: new Date().toISOString() });
+      setPreview((n) => n + 1);
+      setMsg("Vídeo subido y guardado. Ya es el que se ve en /video.");
+    } catch (err) {
+      setMsg(`No se pudo subir: ${(err as Error).message}`);
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  return (
+    <main style={{ maxWidth: 820, margin: "0 auto", padding: "6rem 1.5rem 4rem", color: "#111", fontFamily: "var(--font-sans)" }}>
+      <p><a href="/admin" style={{ color: "#666" }}>← Volver al panel</a></p>
+      <h1 style={{ fontSize: "2rem", fontWeight: 700, margin: "1rem 0 0.5rem" }}>Vídeo exclusivo de la newsletter</h1>
+      <p style={{ color: "#555", lineHeight: 1.5 }}>
+        Sube aquí el archivo del vídeo (mp4). Se guarda en la web, no en YouTube, y solo lo pueden ver los
+        suscriptores con el código que les llega al correo. Si subes otro, sustituye al anterior.
+      </p>
+      <p style={{ color: "#555" }}>Vídeo activo ahora en /video: <b>{activeTitle}</b></p>
+
+      <div style={{ border: "1px solid #ddd", borderRadius: 12, padding: "1.5rem", margin: "1.5rem 0" }}>
+        {file ? (
+          <p style={{ margin: "0 0 1rem" }}>
+            ✓ Archivo subido: <b>{file.name}</b> ({new Date(file.updatedAt).toLocaleString("es-ES")})
+          </p>
+        ) : (
+          <p style={{ margin: "0 0 1rem", color: "#a00" }}>Todavía no hay ningún vídeo subido.</p>
+        )}
+        <label style={{ display: "inline-block", background: "#000", color: "#fff", padding: "0.8rem 1.4rem", borderRadius: 8, cursor: "pointer", fontWeight: 700 }}>
+          {file ? "Cambiar vídeo" : "Subir vídeo"}
+          <input type="file" accept="video/mp4,video/quicktime,video/webm" hidden disabled={progress !== null} onChange={(e) => onPick(e.target.files)} />
+        </label>
+        {progress !== null && <p style={{ marginTop: "1rem" }}>Subiendo… {progress}% (no cierres esta pestaña)</p>}
+        {msg && <p style={{ marginTop: "1rem" }}>{msg}</p>}
+      </div>
+
+      {file && (
+        <div>
+          <p style={{ color: "#555" }}>Vista previa (solo la ves tú, porque has entrado en el panel):</p>
+          <video key={preview} src="/video/archivo?admin=1" controls playsInline style={{ width: "100%", borderRadius: 12, background: "#000" }} />
+        </div>
+      )}
+    </main>
+  );
+}
