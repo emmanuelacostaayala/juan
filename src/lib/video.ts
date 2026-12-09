@@ -31,7 +31,7 @@ const VIDEO_SCHEDULE: (ExclusiveVideo & { from: string })[] = [
   },
   {
     // Newsletter del 10-dic-2026: se activa a las 00:00 (hora de España).
-    from: "2026-12-10T00:00:00+01:00",
+    from: "2026-12-09T22:00:00+01:00",
     provider: "youtube",
     id: "y52bscHKcfk", // respaldo en YouTube (oculto) si no hay archivo subido en /admin/video
     title: "El día del toque de campana · Bolsa de Madrid, 2016",
