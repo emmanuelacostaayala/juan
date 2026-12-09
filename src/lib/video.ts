@@ -18,7 +18,7 @@ export type ExclusiveVideo = (
 
 export const EXCLUSIVE_VIDEO: ExclusiveVideo = {
   provider: "youtube",
-  id: "iYKmNjIFY7s",
+  id: "y52bscHKcfk",
   title: "El día del toque de campana · Bolsa de Madrid, 2016",
   thumbnail: "/video/campana-2016.jpg",
 };
