@@ -6,6 +6,7 @@ import { renderNewsletterEmail } from "@/lib/newsletter-template";
 import { subscribeNewsletter } from "@/app/actions/newsletter";
 import { checkVideoCode, grantVideoAccess, isActiveSubscriber, maskEmail, subscriberFromLink, videoCode } from "@/lib/video-access";
 import { currentExclusiveVideo } from "@/lib/video";
+import { logVideoEvent } from "@/lib/video-stats";
 
 export type VideoGateState = {
   ok: boolean;
@@ -71,6 +72,7 @@ export async function unlockVideo(
       return { ...back, ok: false, error: "No se pudo comprobar. Inténtalo de nuevo en unos minutos." };
     }
     await grantVideoAccess(email);
+    await logVideoEvent(email, currentExclusiveVideo().id, "unlock");
     return { ok: true, unlocked: true };
   }
 

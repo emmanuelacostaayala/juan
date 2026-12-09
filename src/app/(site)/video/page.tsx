@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import VideoGate from "@/components/VideoGate";
 import VideoPlayer from "@/components/VideoPlayer";
+import YouTubeTracked from "@/components/YouTubeTracked";
+import { logVideoEvent } from "@/lib/video-stats";
 import { r2VideoUrl } from "@/lib/video-r2";
 import { currentVideoViewer } from "@/lib/video-access";
 import { getVideoFile } from "@/lib/video-file";
@@ -36,6 +38,7 @@ export default async function VideoPage({ searchParams }: { searchParams: Promis
   const r2 = viewer && v.useR2 ? r2VideoUrl() : null;
   // Vídeo subido en /admin/video (archivo propio): si lo hay, se usa en vez de YouTube.
   const ownFile = viewer && v.file ? await getVideoFile() : null;
+  if (viewer) await logVideoEvent(viewer, v.id, "open");
 
   return (
     <main style={{ minHeight: "100vh", background: "var(--color-ink)", color: "var(--color-white)", display: "flex", alignItems: "center", padding: "8rem 0 5rem" }}>
@@ -50,18 +53,11 @@ export default async function VideoPage({ searchParams }: { searchParams: Promis
             </h1>
             <div style={{ position: "relative", aspectRatio: "16 / 9", borderRadius: "var(--radius-md)", overflow: "hidden", background: "#000" }}>
               {ownFile ? (
-                <VideoPlayer src="/video/archivo" title={v.title} poster={thumbnailUrl(v)} />
+                <VideoPlayer src="/video/archivo" title={v.title} poster={thumbnailUrl(v)} track />
               ) : r2 ? (
-                <VideoPlayer src={r2} title={v.title} />
+                <VideoPlayer src={r2} title={v.title} track />
               ) : (
-                <iframe
-                  src={embedUrl(v)}
-                  title={v.title}
-                  style={{ position: "absolute", inset: 0, width: "100%", height: "100%", border: 0 }}
-                  allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
-                  allowFullScreen
-                  referrerPolicy="strict-origin-when-cross-origin"
-                />
+                <YouTubeTracked src={embedUrl(v)} title={v.title} poster={thumbnailUrl(v)} />
               )}
             </div>
             <p style={{ marginTop: "1rem", fontSize: "var(--fs-13)", color: "rgba(255,255,255,0.4)" }}>

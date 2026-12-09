@@ -4,11 +4,11 @@ import { currentVideoViewer } from "@/lib/video-access";
 import { getVideoFile } from "@/lib/video-file";
 
 /*
- * Sirve el vídeo exclusivo subido en /admin/video. La dirección real del archivo
- * no sale nunca en la web: esta ruta lo pide por detrás y lo entrega en trozos
- * (206) de 3 MB como máximo, y solo a quien tiene acceso (cookie del código por
- * correo) o a una sesión del panel. Si alguien copia esta dirección y la pasa,
- * a la otra persona no le carga.
+ * Sirve el vídeo exclusivo subido en /admin/video. El archivo está guardado en
+ * trozos; esta ruta los junta por detrás (las direcciones reales nunca salen en
+ * la web) y lo entrega en tramos (206) de 3 MB como máximo, solo a quien tiene
+ * acceso (cookie del código por correo) o a una sesión del panel. Si alguien
+ * copia esta dirección y la pasa, a la otra persona no le carga.
  */
 
 export const dynamic = "force-dynamic";
@@ -21,12 +21,7 @@ export async function GET(req: NextRequest) {
 
   const file = await getVideoFile();
   if (!file) return new Response("No encontrado", { status: 404 });
-
-  // Tamaño del archivo (cabecera del propio Blob).
-  const head = await fetch(file.url, { method: "HEAD", cache: "no-store" });
-  if (!head.ok) return new Response("No encontrado", { status: 404 });
-  const size = Number(head.headers.get("content-length") ?? 0);
-  if (!size) return new Response("No encontrado", { status: 404 });
+  const size = file.size;
 
   // Rango pedido por el navegador: «bytes=A-», «bytes=A-B» o «bytes=-N».
   const m = /bytes=(\d*)-(\d*)/.exec(req.headers.get("range") ?? "");
@@ -43,13 +38,28 @@ export async function GET(req: NextRequest) {
   }
   end = Math.min(end, start + CHUNK - 1, size - 1);
 
-  const res = await fetch(file.url, { headers: { Range: `bytes=${start}-${end}` }, cache: "no-store" });
+  // Trozo guardado en el que cae «start»; se responde como mucho hasta su final.
+  let offset = 0;
+  let part = file.parts[0];
+  for (const p of file.parts) {
+    if (start < offset + p.size) {
+      part = p;
+      break;
+    }
+    offset += p.size;
+  }
+  end = Math.min(end, offset + part.size - 1);
+
+  const res = await fetch(part.url, {
+    headers: { Range: `bytes=${start - offset}-${end - offset}` },
+    cache: "no-store",
+  });
   if (!res.ok || !res.body) return new Response("No disponible", { status: 502 });
 
   return new Response(res.body, {
     status: 206,
     headers: {
-      "Content-Type": head.headers.get("content-type") || "video/mp4",
+      "Content-Type": file.type,
       "Content-Length": String(end - start + 1),
       "Content-Range": `bytes ${start}-${end}/${size}`,
       "Accept-Ranges": "bytes",
