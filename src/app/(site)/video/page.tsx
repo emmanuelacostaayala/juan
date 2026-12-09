@@ -28,8 +28,8 @@ export const metadata: Metadata = {
 export default async function VideoPage() {
   const viewer = await currentVideoViewer();
   const v = EXCLUSIVE_VIDEO;
-  // Con R2 configurado, el vídeo sale de ahí con un enlace que caduca; si no, de YouTube.
-  const r2 = viewer ? r2VideoUrl() : null;
+  // Con useR2 y R2 configurado, el vídeo sale de ahí con un enlace que caduca; si no, de YouTube/Vimeo.
+  const r2 = viewer && v.useR2 ? r2VideoUrl() : null;
 
   return (
     <main style={{ minHeight: "100vh", background: "var(--color-ink)", color: "var(--color-white)", display: "flex", alignItems: "center", padding: "8rem 0 5rem" }}>

@@ -12,6 +12,8 @@ export type ExclusiveVideo = (
 ) & {
   /* Imagen propia para la página de acceso (si no, la miniatura de YouTube). */
   thumbnail?: string;
+  /* true = reproducir el archivo de Cloudflare R2 (R2_VIDEO_KEY) en vez de YouTube/Vimeo. */
+  useR2?: boolean;
 };
 
 export const EXCLUSIVE_VIDEO: ExclusiveVideo = {
