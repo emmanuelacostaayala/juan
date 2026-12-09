@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { upload } from "@vercel/blob/client";
 import { saveVideoFileAction } from "./actions";
 
 /* Panel para subir el vídeo exclusivo de la newsletter a la web (sin YouTube). */
@@ -17,14 +16,29 @@ export default function VideoAdmin({ current, activeTitle }: { current: { name: 
     setMsg("");
     setProgress(0);
     try {
-      const ext = f.name.split(".").pop()?.toLowerCase() || "mp4";
-      const r = await upload(`video-exclusivo/video.${ext}`, f, {
-        access: "public",
-        handleUploadUrl: "/api/admin/video/upload",
-        multipart: f.size > 20 * 1024 * 1024,
-        onUploadProgress: (p) => setProgress(Math.round(p.percentage)),
-      });
-      await saveVideoFileAction(r.url, f.name);
+      const CHUNK = 3.5 * 1024 * 1024;
+      const id = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      const total = Math.ceil(f.size / CHUNK);
+      const parts: { url: string; size: number }[] = [];
+      for (let i = 0; i < total; i++) {
+        const piece = f.slice(i * CHUNK, Math.min(f.size, (i + 1) * CHUNK));
+        let res: Response | null = null;
+        for (let tryN = 0; tryN < 3; tryN++) {
+          res = await fetch(`/api/admin/video/chunk?id=${id}&n=${i}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/octet-stream" },
+            body: piece,
+          }).catch(() => null);
+          if (res?.ok) break;
+        }
+        if (!res?.ok) {
+          const j = res ? await res.json().catch(() => null) : null;
+          throw new Error(j?.error || "Se cortó la conexión. Vuelve a intentarlo.");
+        }
+        parts.push(await res.json());
+        setProgress(Math.round(((i + 1) / total) * 100));
+      }
+      await saveVideoFileAction(parts, f.type || "video/mp4", f.name);
       setFile({ name: f.name, updatedAt: new Date().toISOString() });
       setPreview((n) => n + 1);
       setMsg("Vídeo subido y guardado. Ya es el que se ve en /video.");
