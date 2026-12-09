@@ -1,12 +1,12 @@
 import { type NextRequest } from "next/server";
 import { getSession } from "@/lib/session";
 import { currentVideoViewer } from "@/lib/video-access";
-import { getVideoFile } from "@/lib/video-file";
+import { getVideoFile, readVideoChunk } from "@/lib/video-file";
 
 /*
  * Sirve el vídeo exclusivo subido en /admin/video. El archivo está guardado en
- * trozos; esta ruta los junta por detrás (las direcciones reales nunca salen en
- * la web) y lo entrega en tramos (206) de 3 MB como máximo, solo a quien tiene
+ * trozos; esta ruta los junta por detrás (salen de la base de datos, nunca de una
+ * dirección pública) y lo entrega en tramos (206) de 3 MB como máximo, solo a quien tiene
  * acceso (cookie del código por correo) o a una sesión del panel. Si alguien
  * copia esta dirección y la pasa, a la otra persona no le carga.
  */
@@ -50,13 +50,10 @@ export async function GET(req: NextRequest) {
   }
   end = Math.min(end, offset + part.size - 1);
 
-  const res = await fetch(part.url, {
-    headers: { Range: `bytes=${start - offset}-${end - offset}` },
-    cache: "no-store",
-  });
-  if (!res.ok || !res.body) return new Response("No disponible", { status: 502 });
+  const data = await readVideoChunk(part.url, start - offset, end - start + 1);
+  if (!data || data.length !== end - start + 1) return new Response("No disponible", { status: 502 });
 
-  return new Response(res.body, {
+  return new Response(new Uint8Array(data), {
     status: 206,
     headers: {
       "Content-Type": file.type,

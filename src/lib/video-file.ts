@@ -3,9 +3,9 @@ import "server-only";
 import { sql } from "@/lib/db";
 
 /*
- * Archivo del vídeo exclusivo subido desde el panel (/admin/video) a Vercel Blob.
- * Se sube en trozos de ~3,5 MB (como las fotos, por el límite de Vercel) y aquí se
- * guarda la lista de trozos. Las direcciones NUNCA se enseñan en la web:
+ * Archivo del vídeo exclusivo subido desde el panel (/admin/video). Se sube en
+ * trozos de 3 MB (por el límite de Vercel) que se guardan en la base de datos
+ * (tabla video_chunks); aquí se guarda la lista de trozos. Las direcciones NUNCA se enseñan en la web:
  * /video/archivo junta los trozos por detrás y solo sirve a quien tiene acceso.
  */
 
@@ -54,4 +54,48 @@ export async function saveVideoFile(parts: VideoPart[], type: string, name: stri
     VALUES (${KEY_PARTS}, ${value}, now()), (${KEY_NAME}, ${name}, now())
     ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = now()
   `;
+}
+
+/* Trozos guardados en la base de datos: «db:<id>/<n>». */
+let chunksReady: Promise<void> | null = null;
+function ensureChunks(): Promise<void> {
+  chunksReady ??= (async () => {
+    await sql`
+      CREATE TABLE IF NOT EXISTS video_chunks (
+        upload_id TEXT NOT NULL,
+        n INT NOT NULL,
+        data BYTEA NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (upload_id, n)
+      )
+    `;
+  })().catch((err) => {
+    chunksReady = null;
+    throw err;
+  });
+  return chunksReady;
+}
+
+export async function saveVideoChunk(id: string, n: number, data: Buffer): Promise<void> {
+  await ensureChunks();
+  await sql`
+    INSERT INTO video_chunks (upload_id, n, data) VALUES (${id}, ${n}, ${data})
+    ON CONFLICT (upload_id, n) DO UPDATE SET data = EXCLUDED.data, created_at = now()
+  `;
+}
+
+/* Lee [from, from+len) de un trozo «db:<id>/<n>». */
+export async function readVideoChunk(ref: string, from: number, len: number): Promise<Buffer | null> {
+  const m = /^db:([a-z0-9-]+)\/(\d+)$/i.exec(ref);
+  if (!m) return null;
+  const rows = await sql<{ d: Buffer }[]>`
+    SELECT substring(data FROM ${from + 1} FOR ${len}) AS d FROM video_chunks WHERE upload_id = ${m[1]} AND n = ${Number(m[2])}
+  `;
+  return rows[0]?.d ?? null;
+}
+
+/* Al subir otro vídeo, borra los trozos de los anteriores. */
+export async function deleteOtherChunks(keepId: string): Promise<void> {
+  await ensureChunks();
+  await sql`DELETE FROM video_chunks WHERE upload_id <> ${keepId}`;
 }

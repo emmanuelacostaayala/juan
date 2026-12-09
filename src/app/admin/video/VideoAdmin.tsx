@@ -57,7 +57,7 @@ export default function VideoAdmin({ current, activeTitle }: { current: { name: 
         Sube aquí el archivo del vídeo (mp4). Se guarda en la web, no en YouTube, y solo lo pueden ver los
         suscriptores con el código que les llega al correo. Si subes otro, sustituye al anterior.
       </p>
-      <p style={{ color: "#555" }}>Vídeo activo ahora en /video: <b>{activeTitle}</b></p>
+      <p style={{ color: "#555" }}>Vídeo activo ahora en /video: <b>{activeTitle}</b>. El de la campana se activa solo el 10 de diciembre a las 00:00 (hora de España). El archivo que subas aquí es el que se verá entonces.</p>
 
       <div style={{ border: "1px solid #ddd", borderRadius: 12, padding: "1.5rem", margin: "1.5rem 0" }}>
         {file ? (
