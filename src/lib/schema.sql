@@ -64,3 +64,14 @@ CREATE TABLE IF NOT EXISTS welcome_schedule (
   applied_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Registro por destinatario (15-dic-2026): los envíos cortados a medias se retoman sin repetir.
+CREATE TABLE IF NOT EXISTS newsletter_deliveries (
+  post_id INTEGER NOT NULL,
+  email TEXT NOT NULL,
+  ok BOOLEAN NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 1,
+  sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (post_id, email)
+);
+ALTER TABLE newsletter_posts ADD COLUMN IF NOT EXISTS delivery_log BOOLEAN NOT NULL DEFAULT false;

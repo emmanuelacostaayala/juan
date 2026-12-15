@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { sendDueScheduled } from "@/lib/newsletter-send";
+import { scheduleStatus, sendDueScheduled } from "@/lib/newsletter-send";
 import { applyDueWelcomeVersions } from "@/lib/welcome";
 
 /*
@@ -12,7 +12,7 @@ import { applyDueWelcomeVersions } from "@/lib/welcome";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 async function handle(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
@@ -22,7 +22,8 @@ async function handle(req: NextRequest) {
   try {
     const welcome = await applyDueWelcomeVersions();
     const sent = await sendDueScheduled();
-    return NextResponse.json({ ok: true, sent, welcome });
+    const pending = await scheduleStatus();
+    return NextResponse.json({ ok: true, sent, welcome, pending });
   } catch (err) {
     console.error("[newsletter] cron failed", err);
     return NextResponse.json({ ok: false }, { status: 500 });
