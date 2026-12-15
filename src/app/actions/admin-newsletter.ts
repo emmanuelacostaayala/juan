@@ -7,7 +7,7 @@ import { personalize } from "@/lib/personalize";
 import {
   ensureScheduleColumns,
   sendOne,
-  sendToAll,
+  sendPost,
   sleep,
   SEND_DELAY_MS,
   type Sub,
@@ -30,7 +30,12 @@ export type PublishState = {
   slug?: string;
   scheduledAt?: string;
   updated?: boolean;
+  pending?: boolean;
 };
+
+// El panel puede tardar como mucho 60 s (maxDuration de /admin): se envía
+// durante ~45 s y el resto lo termina el aviso periódico.
+const SEND_BUDGET_MS = 45_000;
 
 function slugify(s: string): string {
   return s
@@ -104,10 +109,11 @@ export async function publishNewsletter(
         RETURNING id
       `;
       if (claimed.length === 0) return { ok: false, error: "Ya se está enviando." };
-      const recipients = await sendToAll(title, body, coverImageUrl);
-      await sql`UPDATE newsletter_posts SET sent_at = now(), recipients_count = ${recipients} WHERE id = ${editId}`;
+      // Lo que no dé tiempo a enviar aquí lo termina el aviso periódico.
+      await sql`UPDATE newsletter_posts SET scheduled_at = COALESCE(scheduled_at, now()) WHERE id = ${editId}`;
+      const r = await sendPost(editId, SEND_BUDGET_MS);
       revalidatePath("/admin");
-      return { ok: true, recipients, updated: true };
+      return { ok: true, recipients: r.recipients, updated: true, pending: !r.done };
     }
     revalidatePath("/admin");
     return { ok: true, updated: true, scheduledAt: scheduledAt?.toISOString() };
@@ -125,19 +131,27 @@ export async function publishNewsletter(
     slug = `${baseSlug}-${suffix}`;
   }
 
-  let recipients = 0;
-  if (mode === "now") recipients = await sendToAll(title, body, coverImageUrl);
-  const sentAt = mode === "now" ? new Date() : null;
-
-  await sql`
+  // «Enviar ahora» = programada para ya: se guarda primero y se envía con
+  // registro por destinatario, así un corte a medias lo termina el aviso periódico.
+  const now = mode === "now";
+  const inserted = await sql<{ id: number }[]>`
     INSERT INTO newsletter_posts
       (slug, title, body, cover_image_url, sent_at, recipients_count, scheduled_at, sending_started_at)
-    VALUES (${slug}, ${title}, ${body}, ${coverImageUrl}, ${sentAt}, ${mode === "now" ? recipients : null},
-            ${scheduledAt}, ${sentAt})
+    VALUES (${slug}, ${title}, ${body}, ${coverImageUrl}, NULL, NULL,
+            ${now ? new Date() : scheduledAt}, ${now ? new Date() : null})
+    RETURNING id
   `;
 
+  let recipients = 0;
+  let pendingSend = false;
+  if (now) {
+    const r = await sendPost(inserted[0].id, SEND_BUDGET_MS);
+    recipients = r.recipients;
+    pendingSend = !r.done;
+  }
+
   revalidatePath("/admin");
-  return { ok: true, recipients, slug, scheduledAt: scheduledAt?.toISOString() };
+  return { ok: true, recipients, slug, scheduledAt: scheduledAt?.toISOString(), pending: pendingSend };
 }
 
 export type ScheduleActionState = { ok: boolean; error?: string };

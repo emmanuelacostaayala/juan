@@ -73,7 +73,8 @@ export function ensureScheduleColumns(): Promise<void> {
     const p: Promise<void> = sql`
       ALTER TABLE newsletter_posts
         ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ,
-        ADD COLUMN IF NOT EXISTS sending_started_at TIMESTAMPTZ
+        ADD COLUMN IF NOT EXISTS sending_started_at TIMESTAMPTZ,
+        ADD COLUMN IF NOT EXISTS delivery_log BOOLEAN NOT NULL DEFAULT false
     `
       .then(() => undefined)
       .catch((err) => {
@@ -86,38 +87,120 @@ export function ensureScheduleColumns(): Promise<void> {
   return scheduleReady;
 }
 
-/* Manda la publicación a todos los activos (personalizada) y una copia a info@.
-   Devuelve cuántos correos salieron bien. */
-export async function sendToAll(
-  title: string,
-  body: string,
-  coverImageUrl: string | null,
-): Promise<number> {
+/* Registro de a quién le ha llegado ya cada publicación (15-dic-2026). Si un
+   envío se corta a medias (tiempo máximo de Vercel, fallo de Zoho…), el
+   siguiente aviso sigue por donde iba y nadie la recibe dos veces. */
+let deliveriesReady: Promise<void> | null = null;
+function ensureDeliveries(): Promise<void> {
+  if (!deliveriesReady) {
+    const p: Promise<void> = sql`
+      CREATE TABLE IF NOT EXISTS newsletter_deliveries (
+        post_id INTEGER NOT NULL,
+        email TEXT NOT NULL,
+        ok BOOLEAN NOT NULL,
+        tries INTEGER NOT NULL DEFAULT 1,
+        sent_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+        PRIMARY KEY (post_id, email)
+      )
+    `
+      .then(() => undefined)
+      .catch((err) => {
+        deliveriesReady = null;
+        throw err;
+      });
+    deliveriesReady = p;
+    return p;
+  }
+  return deliveriesReady;
+}
+
+// Un intento a medias se da por muerto si no avisa en este tiempo.
+const STALE_SECONDS = 150;
+// Cuántas veces se reintenta un correo que Zoho rechazó.
+const MAX_TRIES = 3;
+
+type PostRow = { id: number; title: string; body: string; cover_image_url: string | null };
+
+/*
+ * Envía (o sigue enviando) la publicación `postId`, que ya debe estar
+ * reservada (sending_started_at). Para antes de `budgetMs` y deja la reserva
+ * «caducada» para que el siguiente aviso continúe. Devuelve si ha terminado.
+ */
+export async function sendPost(postId: number, budgetMs: number): Promise<{ done: boolean; recipients: number }> {
+  const started = Date.now();
+  await ensureScheduleColumns();
+  await ensureDeliveries();
   await ensureSubscriberNameColumn();
-  const subs = await sql<(Sub & { name: string | null; last_name: string | null })[]>`
-    SELECT email, unsubscribe_token, name, last_name
-    FROM subscribers
-    WHERE status = 'active' AND unsubscribe_token IS NOT NULL
+
+  const rows = await sql<PostRow[]>`
+    SELECT id, title, body, cover_image_url FROM newsletter_posts WHERE id = ${postId}
+  `;
+  const post = rows[0];
+  if (!post) return { done: true, recipients: 0 };
+  // Desde aquí cada correo queda apuntado: se puede retomar sin repetir.
+  await sql`UPDATE newsletter_posts SET delivery_log = true WHERE id = ${postId}`;
+
+  const pending = await sql<(Sub & { name: string | null; last_name: string | null })[]>`
+    SELECT s.email, s.unsubscribe_token, s.name, s.last_name
+    FROM subscribers s
+    LEFT JOIN newsletter_deliveries d ON d.post_id = ${postId} AND d.email = s.email
+    WHERE s.status = 'active' AND s.unsubscribe_token IS NOT NULL
+      AND (d.email IS NULL OR (d.ok = false AND d.tries < ${MAX_TRIES}))
+    ORDER BY s.id
   `;
 
-  let recipients = 0;
-  // Sequential with small delay — gentle on Zoho's rate limit and on
-  // spam-pattern detectors. Sleep BEFORE each send except the first.
-  for (let i = 0; i < subs.length; i++) {
+  let finished = true;
+  for (let i = 0; i < pending.length; i++) {
+    if (Date.now() - started > budgetMs) {
+      finished = false;
+      break;
+    }
     if (i > 0) await sleep(SEND_DELAY_MS);
-    const s = subs[i];
+    const s = pending[i];
     const who = { name: s.name, lastName: s.last_name, videoUrl: videoAccessUrl(s.email) };
-    if (await sendOne(s, personalize(title, who), personalize(body, who), coverImageUrl)) recipients++;
+    const ok = await sendOne(s, personalize(post.title, who), personalize(post.body, who), post.cover_image_url);
+    await sql`
+      INSERT INTO newsletter_deliveries (post_id, email, ok)
+      VALUES (${postId}, ${s.email}, ${ok})
+      ON CONFLICT (post_id, email) DO UPDATE
+        SET ok = EXCLUDED.ok, tries = newsletter_deliveries.tries + 1, sent_at = now()
+    `;
+    // Sigo vivo: renueva la reserva.
+    if (i % 10 === 9) await sql`UPDATE newsletter_posts SET sending_started_at = now() WHERE id = ${postId}`;
   }
 
-  // Internal preview copy to info@ — uses a sentinel token so the
-  // unsubscribe link in the preview won't unsubscribe a real subscriber.
+  const count = await sql<{ n: number }[]>`
+    SELECT COUNT(*)::int AS n FROM newsletter_deliveries WHERE post_id = ${postId} AND ok
+  `;
+  const recipients = count[0]?.n ?? 0;
+
+  if (!finished) {
+    // Deja la reserva caducada: el siguiente aviso (cada 5 min) sigue desde aquí.
+    await sql`
+      UPDATE newsletter_posts
+      SET sending_started_at = now() - make_interval(secs => ${STALE_SECONDS + 10}),
+          recipients_count = ${recipients}
+      WHERE id = ${postId}
+    `;
+    return { done: false, recipients };
+  }
+
+  await sql`
+    UPDATE newsletter_posts SET sent_at = now(), recipients_count = ${recipients}
+    WHERE id = ${postId} AND sent_at IS NULL
+  `;
+  await sendCopy(post, recipients);
+  return { done: true, recipients };
+}
+
+/* Copia interna a info@ con un enlace de baja que no da de baja a nadie. */
+async function sendCopy(post: PostRow, recipients: number) {
   const generic = { name: null, lastName: null, videoUrl: null };
-  const { html: previewHtml, text: previewText } = renderNewsletterEmail({
-    title: personalize(title, generic),
-    body: personalize(body, generic),
+  const { html, text } = renderNewsletterEmail({
+    title: personalize(post.title, generic),
+    body: personalize(post.body, generic),
     unsubscribeUrl: `${SITE}/unsubscribe`,
-    coverImageUrl,
+    coverImageUrl: post.cover_image_url,
     isPreview: true,
     recipientsCount: recipients,
   });
@@ -125,53 +208,62 @@ export async function sendToAll(
     await mailer.sendMail({
       from: FROM,
       to: CONTACT_INBOX,
-      subject: `[Copia] ${personalize(title, generic)}`,
-      html: previewHtml,
-      text: previewText,
+      subject: `[Copia] ${personalize(post.title, generic)}`,
+      html,
+      text,
     });
   } catch (err) {
     console.error("[newsletter] preview copy failed", err);
   }
-
-  return recipients;
 }
 
-type DuePost = { id: number; title: string; body: string; cover_image_url: string | null };
-
 /*
- * Envía las publicaciones programadas cuya hora ya ha llegado. La llama el
- * aviso periódico (/api/cron/newsletter). Cada publicación se «reserva» antes
- * de enviar (sending_started_at), así nunca sale dos veces aunque lleguen dos
- * avisos a la vez. Solo puede enviar lo que el panel dejó programado.
+ * Envía las publicaciones programadas cuya hora ya ha llegado, y sigue las que
+ * se quedaron a medias. La llama el aviso periódico (/api/cron/newsletter).
+ * Cada publicación se «reserva» antes de enviar (sending_started_at); una
+ * reserva sin noticias en STALE_SECONDS se retoma, sin repetir a nadie.
  */
-export async function sendDueScheduled(): Promise<{ id: number; recipients: number }[]> {
+export async function sendDueScheduled(budgetMs = 240_000): Promise<{ id: number; recipients: number; done: boolean }[]> {
+  const started = Date.now();
   await ensureScheduleColumns();
-  const done: { id: number; recipients: number }[] = [];
+  const out: { id: number; recipients: number; done: boolean }[] = [];
   for (;;) {
-    const claimed = await sql<DuePost[]>`
+    const left = budgetMs - (Date.now() - started);
+    if (left < 10_000) break;
+    const claimed = await sql<{ id: number }[]>`
       UPDATE newsletter_posts
       SET sending_started_at = now()
       WHERE id = (
         SELECT id FROM newsletter_posts
         WHERE sent_at IS NULL
-          AND sending_started_at IS NULL
           AND scheduled_at IS NOT NULL
           AND scheduled_at <= now()
+          AND (sending_started_at IS NULL
+               OR (delivery_log AND sending_started_at < now() - make_interval(secs => ${STALE_SECONDS})))
+          AND id <> ALL(${out.map((o) => o.id).concat(0)}::int[])
         ORDER BY scheduled_at
         LIMIT 1
         FOR UPDATE SKIP LOCKED
       )
-      RETURNING id, title, body, cover_image_url
+      RETURNING id
     `;
-    const post = claimed[0];
-    if (!post) break;
-    const recipients = await sendToAll(post.title, post.body, post.cover_image_url);
-    await sql`
-      UPDATE newsletter_posts
-      SET sent_at = now(), recipients_count = ${recipients}
-      WHERE id = ${post.id}
-    `;
-    done.push({ id: post.id, recipients });
+    const id = claimed[0]?.id;
+    if (!id) break;
+    const r = await sendPost(id, left - 5_000);
+    out.push({ id, ...r });
+    if (!r.done) break;
   }
-  return done;
+  return out;
+}
+
+/* Estado sin datos personales para el aviso periódico: qué hay programado. */
+export async function scheduleStatus() {
+  await ensureScheduleColumns();
+  return sql<{ id: number; scheduled_at: Date; sending_started_at: Date | null; recipients_count: number | null }[]>`
+    SELECT id, scheduled_at, sending_started_at, recipients_count
+    FROM newsletter_posts
+    WHERE sent_at IS NULL AND scheduled_at IS NOT NULL
+    ORDER BY scheduled_at
+    LIMIT 20
+  `;
 }

@@ -678,7 +678,9 @@ export default function AdminDashboard({
               <p className="admin__success" role="status">
                 {state.scheduledAt
                   ? `Programada: saldrá el ${formatBoth(new Date(state.scheduledAt))}.`
-                  : state.recipients
+                  : state.pending
+                    ? `Enviando: ya ha llegado a ${state.recipients ?? 0}. El resto sale solo en unos minutos.`
+                    : state.recipients
                     ? `Publicación enviada a ${state.recipients} suscriptor(es).`
                     : state.updated
                       ? "Cambios guardados."
