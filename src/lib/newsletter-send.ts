@@ -267,3 +267,47 @@ export async function scheduleStatus() {
     LIMIT 20
   `;
 }
+
+/*
+ * Arreglo puntual (15-dic-2026, lo pidió Marta): la newsletter «CLERHP en
+ * 2016…» (id 4) se cortó el 11-dic a la 01:03 UTC. Según la carpeta Enviados de
+ * Zoho, la recibieron todos los suscritos antes del 10-dic 15:00 UTC; faltan los
+ * que se apuntaron después. Se apuntan los primeros como ya enviados y la
+ * publicación se reprograma para el jueves 17-dic a las 08:00 de España, así
+ * solo sale a quien no la tiene. Se hace una sola vez (site_settings).
+ */
+const FIX_KEY = "fix_news4_2026_12_15";
+export async function fixNews4Once(): Promise<void> {
+  await ensureScheduleColumns();
+  await ensureDeliveries();
+  await sql`
+    CREATE TABLE IF NOT EXISTS site_settings (
+      key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+    )
+  `;
+  const done = await sql`SELECT 1 FROM site_settings WHERE key = ${FIX_KEY}`;
+  if (done.length > 0) return;
+  const post = await sql<{ id: number }[]>`
+    SELECT id FROM newsletter_posts
+    WHERE id = 4 AND sent_at IS NULL AND title LIKE 'CLERHP en 2016%'
+  `;
+  if (post.length === 1) {
+    await sql`
+      INSERT INTO newsletter_deliveries (post_id, email, ok, sent_at)
+      SELECT 4, email, true, '2026-12-11T01:02:00Z'::timestamptz
+      FROM subscribers
+      WHERE created_at < '2026-12-10T15:00:00Z'::timestamptz
+      ON CONFLICT (post_id, email) DO NOTHING
+    `;
+    await sql`
+      UPDATE newsletter_posts
+      SET scheduled_at = '2026-12-17T07:00:00Z'::timestamptz,
+          sending_started_at = NULL, delivery_log = true
+      WHERE id = 4 AND sent_at IS NULL
+    `;
+  }
+  await sql`
+    INSERT INTO site_settings (key, value) VALUES (${FIX_KEY}, ${new Date().toISOString()})
+    ON CONFLICT (key) DO NOTHING
+  `;
+}
