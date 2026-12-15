@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { scheduleStatus, sendDueScheduled } from "@/lib/newsletter-send";
+import { fixNews4Once, scheduleStatus, sendDueScheduled } from "@/lib/newsletter-send";
 import { applyDueWelcomeVersions } from "@/lib/welcome";
 
 /*
@@ -20,6 +20,7 @@ async function handle(req: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   try {
+    await fixNews4Once();
     const welcome = await applyDueWelcomeVersions();
     const sent = await sendDueScheduled();
     const pending = await scheduleStatus();
