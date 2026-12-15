@@ -286,3 +286,42 @@ export async function cancelWelcomeVersion(
   revalidatePath("/admin");
   return { ok: true };
 }
+
+/*
+ * Publicación que se quedó «Enviando» (el envío se cortó y no se puede saber a
+ * quién llegó). «Reintentar» la vuelve a mandar a los que no consten como
+ * enviados; «Pasar a borrador» la saca de la cola para editarla o programarla.
+ */
+export async function fixStuck(
+  _prev: ScheduleActionState | null,
+  formData: FormData,
+): Promise<ScheduleActionState> {
+  const session = await getSession();
+  if (!session) return { ok: false, error: "Sesión expirada." };
+  const id = Number(formData.get("id") ?? 0);
+  const what = String(formData.get("what") ?? "");
+  if (!id) return { ok: false, error: "Falta la publicación." };
+  await ensureScheduleColumns();
+  if (what === "draft") {
+    const rows = await sql<{ id: number }[]>`
+      UPDATE newsletter_posts SET scheduled_at = NULL, sending_started_at = NULL
+      WHERE id = ${id} AND sent_at IS NULL
+        AND sending_started_at < now() - interval '3 minutes'
+      RETURNING id
+    `;
+    if (rows.length === 0) return { ok: false, error: "Ahora mismo se está enviando o ya salió." };
+    revalidatePath("/admin");
+    return { ok: true };
+  }
+  const rows = await sql<{ id: number }[]>`
+    UPDATE newsletter_posts
+    SET sending_started_at = now(), delivery_log = true, scheduled_at = COALESCE(scheduled_at, now())
+    WHERE id = ${id} AND sent_at IS NULL
+      AND (sending_started_at IS NULL OR sending_started_at < now() - interval '3 minutes')
+    RETURNING id
+  `;
+  if (rows.length === 0) return { ok: false, error: "Ahora mismo se está enviando o ya salió." };
+  await sendPost(id, SEND_BUDGET_MS);
+  revalidatePath("/admin");
+  return { ok: true };
+}
