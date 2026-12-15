@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from "react";
 import {
   publishNewsletter,
   cancelScheduled,
+  fixStuck,
   scheduleWelcome,
   cancelWelcomeVersion,
   saveWelcome,
@@ -117,6 +118,7 @@ export default function AdminDashboard({
   );
   const [confirmBroadcast, setConfirmBroadcast] = useState(false);
   const [cancelState, cancelAction, cancelPending] = useActionState(cancelScheduled, initialCancel);
+  const [stuckState, stuckAction, stuckPending] = useActionState(fixStuck, initialCancel);
   const [confirmCancelId, setConfirmCancelId] = useState<number | null>(null);
   const [wSchedState, wSchedAction, wSchedPending] = useActionState(scheduleWelcome, initialCancel);
   const [wCancelState, wCancelAction, wCancelPending] = useActionState(cancelWelcomeVersion, initialCancel);
@@ -768,6 +770,8 @@ export default function AdminDashboard({
 
       <section className="admin__posts">
         <h2 className="admin__h2">Publicaciones</h2>
+        {stuckState.error && <p className="admin__error" role="alert">{stuckState.error}</p>}
+        {stuckState.ok && <p className="admin__success" role="status">Hecho.</p>}
         {posts.length === 0 ? (
           <p className="admin__empty">Aún no has publicado nada.</p>
         ) : (
@@ -787,6 +791,18 @@ export default function AdminDashboard({
                   </p>
                 </div>
                 <div className="admin__item-actions">
+                  {postStatus(p) === "sending" &&
+                    Date.now() - new Date(p.sending_started_at!).getTime() > 3 * 60_000 && (
+                    <form action={stuckAction} className="admin__item-actions">
+                      <input type="hidden" name="id" value={p.id} />
+                      <button type="submit" name="what" value="retry" className="admin__small-btn" disabled={stuckPending}>
+                        {stuckPending ? "Enviando…" : "Reintentar envío"}
+                      </button>
+                      <button type="submit" name="what" value="draft" className="admin__link-btn" disabled={stuckPending}>
+                        Pasar a borrador
+                      </button>
+                    </form>
+                  )}
                   {postStatus(p) === "draft" && (
                     <button type="button" className="admin__small-btn" onClick={() => startEditing(p)}>
                       Editar / programar
