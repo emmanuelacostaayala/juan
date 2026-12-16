@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { put } from "@vercel/blob";
 import { getSession } from "@/lib/session";
+import { saveImage } from "@/lib/image-store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -38,13 +39,6 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  if (!process.env.BLOB_READ_WRITE_TOKEN) {
-    return NextResponse.json(
-      { error: "Almacenamiento no configurado. Activa Vercel Blob en el proyecto." },
-      { status: 500 },
-    );
-  }
-
   const ext = file.name.split(".").pop()?.toLowerCase() || "bin";
   const safeBase = file.name
     .replace(/\.[^.]+$/, "")
@@ -55,15 +49,28 @@ export async function POST(req: NextRequest) {
   const folder = form.get("folder") === "web" ? "web" : "newsletter";
   const path = `${folder}/${Date.now()}-${safeBase}.${ext}`;
 
+  if (process.env.BLOB_READ_WRITE_TOKEN) {
+    try {
+      const blob = await put(path, file, {
+        access: "public",
+        contentType: file.type,
+        addRandomSuffix: true,
+      });
+      return NextResponse.json({ url: blob.url, path: blob.pathname });
+    } catch (err) {
+      console.error("[upload] blob error, se guarda en la base de datos", err);
+    }
+  }
+
+  // Respaldo: Vercel Blob falla → la imagen se guarda en Postgres y se sirve desde /img/<id>.
   try {
-    const blob = await put(path, file, {
-      access: "public",
-      contentType: file.type,
-      addRandomSuffix: true,
-    });
-    return NextResponse.json({ url: blob.url, path: blob.pathname });
+    const id = await saveImage(Buffer.from(await file.arrayBuffer()), file.type, ext.replace(/[^a-z0-9]/g, "") || "jpg");
+    return NextResponse.json({ url: `${req.nextUrl.origin}/img/${id}`, path: `img/${id}` });
   } catch (err) {
-    console.error("[upload] blob error", err);
-    return NextResponse.json({ error: "Error al subir la imagen." }, { status: 500 });
+    console.error("[upload] db error", err);
+    return NextResponse.json(
+      { error: `Error al subir la imagen (${(err as Error).message}).` },
+      { status: 500 },
+    );
   }
 }
