@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { cancelNews4ResendOnce, scheduleStatus, sendDueScheduled } from "@/lib/newsletter-send";
+import { cancelNews4ResendOnce, testScheduledOnce, scheduleStatus, sendDueScheduled } from "@/lib/newsletter-send";
 import { applyDueWelcomeVersions } from "@/lib/welcome";
 
 /*
@@ -21,10 +21,11 @@ async function handle(req: NextRequest) {
   }
   try {
     await cancelNews4ResendOnce();
+    const test = await testScheduledOnce().catch((e) => { console.error("[newsletter] prueba", e); return false; });
     const welcome = await applyDueWelcomeVersions();
     const sent = await sendDueScheduled();
     const pending = await scheduleStatus();
-    return NextResponse.json({ ok: true, sent, welcome, pending });
+    return NextResponse.json({ ok: true, sent, welcome, pending, test });
   } catch (err) {
     console.error("[newsletter] cron failed", err);
     return NextResponse.json({ ok: false }, { status: 500 });

@@ -332,3 +332,24 @@ export async function cancelNews4ResendOnce(): Promise<void> {
     ON CONFLICT (key) DO NOTHING
   `;
 }
+
+/* Prueba de Marta (16-dic): un correo de prueba programado SOLO a la cuenta
+   interna, enviado por el aviso automático (no a los suscriptores). Una vez. */
+const TEST_KEY = "test_programada_2026_12_16";
+const TEST_AT = new Date("2026-12-16T02:45:00Z");
+export async function testScheduledOnce(): Promise<boolean> {
+  if (Date.now() < TEST_AT.getTime()) return false;
+  const claimed = await sql`
+    INSERT INTO site_settings (key, value) VALUES (${TEST_KEY}, ${new Date().toISOString()})
+    ON CONFLICT (key) DO NOTHING RETURNING key
+  `;
+  if (claimed.length === 0) return false;
+  const when = new Date().toLocaleString("es-ES", { timeZone: "Europe/Madrid" });
+  await mailer.sendMail({
+    from: FROM,
+    to: process.env.SMTP_USER || "marketing@juanandresromero.es",
+    subject: "[Prueba] Envío programado de la newsletter",
+    text: `Prueba del envío automático: programada para el 16-dic a las 03:45 (España), salió sola a las ${when} (España). Solo a esta cuenta; ningún suscriptor la ha recibido.`,
+  });
+  return true;
+}
