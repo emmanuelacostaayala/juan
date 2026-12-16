@@ -311,3 +311,24 @@ export async function fixNews4Once(): Promise<void> {
     ON CONFLICT (key) DO NOTHING
   `;
 }
+
+/* 16-dic, Marta cambia de idea: la del 10-dic NO se reenvía a los nuevos («que
+   les llegue la del jueves y punto»). Se marca como enviada el 11-dic, que es
+   cuando salió de verdad, con los destinatarios que constan. Una sola vez. */
+const CANCEL_KEY = "fix_news4_cancel_2026_12_16";
+export async function cancelNews4ResendOnce(): Promise<void> {
+  await fixNews4Once();
+  const done = await sql`SELECT 1 FROM site_settings WHERE key = ${CANCEL_KEY}`;
+  if (done.length > 0) return;
+  await sql`
+    UPDATE newsletter_posts
+    SET sent_at = '2026-12-11T01:03:00Z'::timestamptz,
+        sending_started_at = COALESCE(sending_started_at, '2026-12-11T01:02:00Z'::timestamptz),
+        recipients_count = (SELECT COUNT(*)::int FROM newsletter_deliveries WHERE post_id = 4 AND ok)
+    WHERE id = 4 AND sent_at IS NULL AND title LIKE 'CLERHP en 2016%'
+  `;
+  await sql`
+    INSERT INTO site_settings (key, value) VALUES (${CANCEL_KEY}, ${new Date().toISOString()})
+    ON CONFLICT (key) DO NOTHING
+  `;
+}
