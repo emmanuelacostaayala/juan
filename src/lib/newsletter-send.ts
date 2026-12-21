@@ -17,7 +17,8 @@ export const SITE = "https://juanandresromero.es";
 // Zoho free SMTP is rate-limited (50–500/h dynamic). Pace sends to keep us
 // well under the floor; for lists >100 we should switch to a transactional
 // email service (Resend/Postmark/SES) or Zoho Campaigns.
-export const SEND_DELAY_MS = 250;
+// 2 s entre correos: los envíos en ráfaga de un dominio nuevo van a spam con más facilidad.
+export const SEND_DELAY_MS = 2000;
 
 export function sleep(ms: number) {
   return new Promise<void>((res) => setTimeout(res, ms));
