@@ -354,3 +354,30 @@ export async function testScheduledOnce(): Promise<boolean> {
   });
   return true;
 }
+
+/* 21-dic, Marta: envío de rescate con el vídeo de la campana (la news del 10-dic
+   salió sin él). Se programa el JUE 24-dic 08:00 España; sale en «Programadas»
+   del panel, donde se puede editar o cancelar. Una sola vez. */
+const RESCUE_KEY = "news_rescate_campana_2026_12_21";
+export async function scheduleRescueOnce(): Promise<void> {
+  const done = await sql`SELECT 1 FROM site_settings WHERE key = ${RESCUE_KEY}`;
+  if (done.length > 0) return;
+  const body = [
+    "Hola:",
+    "El 10 de marzo de 2016, justo después del toque de campana en la Bolsa de Madrid, me hicieron unas preguntas. Es un vídeo que no se había publicado y hoy quiero compartirlo con quienes formáis parte de esta comunidad.",
+    `[![Ver el vídeo](${SITE}/video/campana-2016-play.jpg)]({enlace_video})`,
+    "Un saludo,",
+    "Juan Andrés Romero.",
+  ].join("\n\n");
+  await sql`
+    INSERT INTO newsletter_posts
+      (slug, title, body, cover_image_url, sent_at, recipients_count, scheduled_at, sending_started_at)
+    VALUES ('lo-que-me-preguntaron-el-dia-de-la-campana', 'Lo que me preguntaron el día de la campana.', ${body},
+            NULL, NULL, NULL, '2026-12-24T07:00:00Z'::timestamptz, NULL)
+    ON CONFLICT DO NOTHING
+  `;
+  await sql`
+    INSERT INTO site_settings (key, value) VALUES (${RESCUE_KEY}, ${new Date().toISOString()})
+    ON CONFLICT (key) DO NOTHING
+  `;
+}
