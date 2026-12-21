@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { cancelNews4ResendOnce, testScheduledOnce, scheduleStatus, sendDueScheduled } from "@/lib/newsletter-send";
+import { cancelNews4ResendOnce, scheduleRescueOnce, testScheduledOnce, scheduleStatus, sendDueScheduled } from "@/lib/newsletter-send";
 import { applyDueWelcomeVersions } from "@/lib/welcome";
 
 /*
@@ -21,6 +21,7 @@ async function handle(req: NextRequest) {
   }
   try {
     await cancelNews4ResendOnce();
+    await scheduleRescueOnce().catch((e) => console.error("[newsletter] rescate", e));
     const test = await testScheduledOnce().catch((e) => { console.error("[newsletter] prueba", e); return false; });
     const welcome = await applyDueWelcomeVersions();
     const sent = await sendDueScheduled();
