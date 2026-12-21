@@ -14,6 +14,8 @@ import { videoAccessUrl } from "@/lib/video-access";
  */
 
 export const SITE = "https://juanandresromero.es";
+// Remitente de las newsletters: alias juan@ del buzón marketing@ en Zoho (menos spam que «marketing»).
+const NEWS_FROM = '"Juan Andrés Romero" <juan@juanandresromero.es>';
 // Zoho free SMTP is rate-limited (50–500/h dynamic). Pace sends to keep us
 // well under the floor; for lists >100 we should switch to a transactional
 // email service (Resend/Postmark/SES) or Zoho Campaigns.
@@ -48,7 +50,8 @@ export async function sendOne(
   });
   try {
     await mailer.sendMail({
-      from: FROM,
+      from: NEWS_FROM,
+      replyTo: "juan@juanandresromero.es",
       to: sub.email,
       subject: title,
       html,
@@ -207,7 +210,8 @@ async function sendCopy(post: PostRow, recipients: number) {
   });
   try {
     await mailer.sendMail({
-      from: FROM,
+      from: NEWS_FROM,
+      replyTo: "juan@juanandresromero.es",
       to: CONTACT_INBOX,
       subject: `[Copia] ${personalize(post.title, generic)}`,
       html,
