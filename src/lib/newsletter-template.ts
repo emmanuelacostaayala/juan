@@ -124,8 +124,6 @@ export function renderNewsletterEmail({
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta name="supported-color-schemes" content="light dark">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@700&family=Playfair+Display:ital@1&display=swap" rel="stylesheet">
-<link href="https://api.fontshare.com/v2/css?f[]=satoshi@400,500,700&display=swap" rel="stylesheet">
 <title>${escapeHtml(title)}</title>
 </head>
 <body style="margin:0;padding:0;background:#f6f4ef;font-family:'Satoshi',Helvetica,Arial,sans-serif;color:#1a1a18;-webkit-font-smoothing:antialiased;">
