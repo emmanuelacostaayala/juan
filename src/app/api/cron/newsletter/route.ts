@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { cancelNews4ResendOnce, testScheduledOnce, scheduleStatus, sendDueScheduled } from "@/lib/newsletter-send";
+import { checkBounces } from "@/lib/newsletter-bounces";
 import { getVideoFile } from "@/lib/video-file";
 import { applyDueWelcomeVersions } from "@/lib/welcome";
 
@@ -26,10 +27,11 @@ async function handle(req: NextRequest) {
     const welcome = await applyDueWelcomeVersions();
     const sent = await sendDueScheduled();
     const pending = await scheduleStatus();
+    const bounces = await checkBounces();
     // Estado del vídeo exclusivo (solo si está y cuánto ocupa; nunca su dirección).
     const file = await getVideoFile();
     const video = file ? { size: file.size, updatedAt: file.updatedAt } : null;
-    return NextResponse.json({ ok: true, sent, welcome, pending, test, video });
+    return NextResponse.json({ ok: true, sent, welcome, pending, test, video, bounces });
   } catch (err) {
     console.error("[newsletter] cron failed", err);
     return NextResponse.json({ ok: false }, { status: 500 });

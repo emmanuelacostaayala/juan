@@ -45,6 +45,7 @@ export async function sendOne(
   body: string,
   coverImageUrl: string | null,
   tracking?: Tracking,
+  onError?: (reason: string) => void,
 ): Promise<boolean> {
   const url = unsubUrl(sub.unsubscribe_token);
   const { html, text } = renderNewsletterEmail({
@@ -71,6 +72,7 @@ export async function sendOne(
     return true;
   } catch (err) {
     console.error("[newsletter] send failed for", sub.email, err);
+    onError?.(String((err as Error)?.message ?? err).slice(0, 300));
     return false;
   }
 }
@@ -83,7 +85,8 @@ export function ensureScheduleColumns(): Promise<void> {
       ALTER TABLE newsletter_posts
         ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ,
         ADD COLUMN IF NOT EXISTS sending_started_at TIMESTAMPTZ,
-        ADD COLUMN IF NOT EXISTS delivery_log BOOLEAN NOT NULL DEFAULT false
+        ADD COLUMN IF NOT EXISTS delivery_log BOOLEAN NOT NULL DEFAULT false,
+        ADD COLUMN IF NOT EXISTS missing_count INTEGER
     `
       .then(() => undefined)
       .catch((err) => {
@@ -100,7 +103,7 @@ export function ensureScheduleColumns(): Promise<void> {
    envío se corta a medias (tiempo máximo de Vercel, fallo de Zoho…), el
    siguiente aviso sigue por donde iba y nadie la recibe dos veces. */
 let deliveriesReady: Promise<void> | null = null;
-function ensureDeliveries(): Promise<void> {
+export function ensureDeliveries(): Promise<void> {
   if (!deliveriesReady) {
     const p: Promise<void> = sql`
       CREATE TABLE IF NOT EXISTS newsletter_deliveries (
@@ -112,6 +115,7 @@ function ensureDeliveries(): Promise<void> {
         PRIMARY KEY (post_id, email)
       )
     `
+      .then(() => sql`ALTER TABLE newsletter_deliveries ADD COLUMN IF NOT EXISTS error TEXT`)
       .then(() => undefined)
       .catch((err) => {
         deliveriesReady = null;
@@ -181,12 +185,13 @@ export async function sendPost(postId: number, budgetMs: number): Promise<{ done
     if (i > 0) await sleep(SEND_DELAY_MS);
     const s = pending[i];
     const who = { name: s.name, lastName: s.last_name, videoUrl: videoAccessUrl(s.email) };
-    const ok = await sendOne(s, personalize(post.title, who), personalize(post.body, who), post.cover_image_url, tracked ? newTracking(postId) : undefined);
+    let error: string | null = null;
+    const ok = await sendOne(s, personalize(post.title, who), personalize(post.body, who), post.cover_image_url, tracked ? newTracking(postId) : undefined, (e) => { error = e; });
     await sql`
-      INSERT INTO newsletter_deliveries (post_id, email, ok)
-      VALUES (${postId}, ${s.email}, ${ok})
+      INSERT INTO newsletter_deliveries (post_id, email, ok, error)
+      VALUES (${postId}, ${s.email}, ${ok}, ${error})
       ON CONFLICT (post_id, email) DO UPDATE
-        SET ok = EXCLUDED.ok, tries = newsletter_deliveries.tries + 1, sent_at = now()
+        SET ok = EXCLUDED.ok, error = EXCLUDED.error, tries = newsletter_deliveries.tries + 1, sent_at = now()
     `;
     // Sigo vivo: renueva la reserva.
     if (i % 10 === 9) await sql`UPDATE newsletter_posts SET sending_started_at = now() WHERE id = ${postId}`;
@@ -196,6 +201,18 @@ export async function sendPost(postId: number, budgetMs: number): Promise<{ done
     SELECT COUNT(*)::int AS n FROM newsletter_deliveries WHERE post_id = ${postId} AND ok
   `;
   const recipients = count[0]?.n ?? 0;
+
+  // Antes de darla por enviada se comprueba que no falta nadie: los fallos se
+  // reintentan en el siguiente aviso y quien se apuntó durante el envío también entra.
+  if (finished) {
+    const left = await sql<{ n: number }[]>`
+      SELECT COUNT(*)::int AS n FROM subscribers s
+      LEFT JOIN newsletter_deliveries d ON d.post_id = ${postId} AND d.email = s.email
+      WHERE s.status = 'active' AND s.unsubscribe_token IS NOT NULL
+        AND (d.email IS NULL OR (d.ok = false AND d.tries < ${MAX_TRIES}))
+    `;
+    if ((left[0]?.n ?? 0) > 0) finished = false;
+  }
 
   if (!finished) {
     // Deja la reserva caducada: el siguiente aviso sigue desde aquí.
@@ -209,7 +226,11 @@ export async function sendPost(postId: number, budgetMs: number): Promise<{ done
   }
 
   await sql`
-    UPDATE newsletter_posts SET sent_at = now(), recipients_count = ${recipients}
+    UPDATE newsletter_posts SET sent_at = now(), recipients_count = ${recipients}, missing_count = (
+      SELECT COUNT(*)::int FROM subscribers s
+      LEFT JOIN newsletter_deliveries d ON d.post_id = ${postId} AND d.email = s.email
+      WHERE s.status = 'active' AND COALESCE(d.ok, false) = false
+    )
     WHERE id = ${postId} AND sent_at IS NULL
   `;
   await sendCopy(post, recipients);
