@@ -25,13 +25,13 @@ async function ensureTable(): Promise<void> {
   `;
 }
 
-export async function getVideoFile(): Promise<VideoFile | null> {
+export async function getVideoFile(retry = true): Promise<VideoFile | null> {
   try {
     const rows = await sql<{ key: string; value: string; updated_at: Date }[]>`
       SELECT key, value, updated_at FROM site_settings WHERE key IN (${KEY_PARTS}, ${KEY_NAME})
     `;
     const row = rows.find((r) => r.key === KEY_PARTS);
-    if (!row?.value) return null;
+    if (!row?.value) return retry && (await recoverLastUpload()) ? getVideoFile(false) : null;
     const data = JSON.parse(row.value) as { parts: VideoPart[]; type?: string };
     if (!data.parts?.length) return null;
     return {
@@ -98,4 +98,38 @@ export async function readVideoChunk(ref: string, from: number, len: number): Pr
 export async function deleteOtherChunks(keepId: string): Promise<void> {
   await ensureChunks();
   await sql`DELETE FROM video_chunks WHERE upload_id <> ${keepId}`;
+}
+
+/*
+ * Si no hay ningún vídeo guardado pero sí una subida que llegó entera y falló en
+ * el último paso (apuntar la lista de trozos), la da por buena. Entera = trozos
+ * seguidos desde el 0, todos de 3 MB menos el último, y el principio es un mp4.
+ * Nunca sustituye a un vídeo ya guardado.
+ */
+const UPLOAD_CHUNK = 3 * 1024 * 1024;
+
+async function recoverLastUpload(): Promise<boolean> {
+  await ensureTable();
+  await ensureChunks();
+  const rows = await sql<{ upload_id: string; sizes: number[] }[]>`
+    SELECT upload_id, array_agg(octet_length(data) ORDER BY n) AS sizes
+    FROM video_chunks
+    GROUP BY upload_id
+    HAVING min(n) = 0 AND max(n) = count(*) - 1
+    ORDER BY max(created_at) DESC
+  `;
+  for (const { upload_id, sizes } of rows) {
+    const last = sizes.length - 1;
+    if (!sizes.every((s, i) => (i < last ? s === UPLOAD_CHUNK : s > 0 && s < UPLOAD_CHUNK))) continue;
+    const head = await readVideoChunk(`db:${upload_id}/0`, 4, 4);
+    if (head?.toString("latin1") !== "ftyp") continue;
+    const value = JSON.stringify({ parts: sizes.map((size, n) => ({ url: `db:${upload_id}/${n}`, size })), type: "video/mp4" });
+    // DO NOTHING: si entretanto se ha guardado otro vídeo, manda ese.
+    await sql`
+      INSERT INTO site_settings (key, value, updated_at) VALUES (${KEY_PARTS}, ${value}, now())
+      ON CONFLICT (key) DO NOTHING
+    `;
+    return true;
+  }
+  return false;
 }
