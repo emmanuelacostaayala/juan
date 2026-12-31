@@ -60,6 +60,12 @@ export default function PrivacidadPage() {
         cumplimiento de obligaciones legales cuando proceda.
       </p>
 
+      <p>
+        En la newsletter medimos de forma agregada cuántas veces se abre y qué
+        enlaces se pulsan, para mejorar su contenido. Usamos un código aleatorio
+        por envío que no guardamos asociado a tu correo electrónico.
+      </p>
+
       <h2>5. Conservación de los datos</h2>
       <p>
         Los datos personales se conservarán durante el tiempo necesario para

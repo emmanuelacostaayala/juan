@@ -10,6 +10,15 @@ function escapeHtml(s: string): string {
   );
 }
 
+function unescapeHtml(s: string): string {
+  return s
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&amp;/g, "&");
+}
+
 // Custom renderer that emits inline-styled HTML safe for every email client.
 // We override the bits that matter (h1-3, p, strong, em, ul/ol/li, a,
 // blockquote, hr, img, code, pre) and let marked handle the rest.
@@ -96,6 +105,7 @@ export function renderNewsletterEmail({
   coverImageUrl,
   isPreview = false,
   recipientsCount,
+  tracking,
 }: {
   title: string;
   body: string;
@@ -103,6 +113,7 @@ export function renderNewsletterEmail({
   coverImageUrl?: string | null;
   isPreview?: boolean;
   recipientsCount?: number;
+  tracking?: { pixelUrl: string; wrapLink: (url: string) => string };
 }): { html: string; text: string } {
   const previewBanner = isPreview
     ? `<div style="background:#fff7e0;border:1px solid #f0e0a8;padding:12px 16px;border-radius:6px;font-size:13px;color:#1a1a18;margin:0 0 24px;">
@@ -112,7 +123,15 @@ export function renderNewsletterEmail({
       </div>`
     : "";
 
-  const bodyHtml = markdownToHtml(body);
+  // Solo se miden los enlaces del texto; el de baja y los del pie van directos.
+  const plainHtml = markdownToHtml(body);
+  const bodyHtml = tracking
+    ? plainHtml.replace(/<a href="(https?:[^"]+)"/g, (_, href: string) =>
+        `<a href="${escapeHtml(tracking.wrapLink(unescapeHtml(href)))}"`)
+    : plainHtml;
+  const pixelHtml = tracking
+    ? `<img src="${escapeHtml(tracking.pixelUrl)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0;" />`
+    : "";
   const coverHtml = coverImageUrl
     ? `<tr><td style="padding:0;"><img src="${escapeHtml(coverImageUrl)}" alt="${escapeHtml(title)}" style="display:block;width:100%;max-width:640px;height:auto;border:0;outline:none;text-decoration:none;" /></td></tr>`
     : "";
@@ -163,6 +182,7 @@ export function renderNewsletterEmail({
     </td>
   </tr>
 </table>
+${pixelHtml}
 </body>
 </html>`;
 
