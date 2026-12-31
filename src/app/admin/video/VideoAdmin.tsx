@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { saveVideoFileAction } from "./actions";
 
 /* Panel para subir el vídeo exclusivo de la newsletter a la web (sin YouTube). */
 export default function VideoAdmin({ current, activeTitle }: { current: { name: string; updatedAt: string } | null; activeTitle: string }) {
@@ -38,7 +37,15 @@ export default function VideoAdmin({ current, activeTitle }: { current: { name: 
         parts.push(await res.json());
         setProgress(Math.round(((i + 1) / total) * 100));
       }
-      await saveVideoFileAction(parts, f.type || "video/mp4", f.name);
+      const saved = await fetch("/api/admin/video/save", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ parts, type: f.type || "video/mp4", name: f.name }),
+      }).catch(() => null);
+      if (!saved?.ok) {
+        const j = saved ? await saved.json().catch(() => null) : null;
+        throw new Error(j?.error || "Se cortó la conexión. Vuelve a intentarlo.");
+      }
       setFile({ name: f.name, updatedAt: new Date().toISOString() });
       setPreview((n) => n + 1);
       setMsg("Vídeo subido y guardado. Ya es el que se ve en /video.");
@@ -57,7 +64,7 @@ export default function VideoAdmin({ current, activeTitle }: { current: { name: 
         Sube aquí el archivo del vídeo (mp4). Se guarda en la web, no en YouTube, y solo lo pueden ver los
         suscriptores con el código que les llega al correo. Si subes otro, sustituye al anterior.
       </p>
-      <p style={{ color: "#555" }}>Vídeo activo ahora en /video: <b>{activeTitle}</b>. El de la campana se activa solo el 10 de diciembre a las 00:00 (hora de España). El archivo que subas aquí es el que se verá entonces.</p>
+      <p style={{ color: "#555" }}>Vídeo activo ahora en /video: <b>{activeTitle}</b>. El archivo que subas aquí es el que verán los suscriptores.</p>
 
       <div style={{ border: "1px solid #ddd", borderRadius: 12, padding: "1.5rem", margin: "1.5rem 0" }}>
         {file ? (
