@@ -90,7 +90,7 @@ async function readNotices(since: Date): Promise<{ at: Date; text: string }[]> {
   }
 }
 
-/* Devuelve «ok», «nada» (ningún envío reciente) o «no disponible». */
+/* Devuelve «ok», «nada» (ningún envío reciente) o «no disponible: motivo». */
 export async function checkBounces(): Promise<string> {
   try {
     await ensureScheduleColumns();
@@ -124,6 +124,10 @@ export async function checkBounces(): Promise<string> {
     return "ok";
   } catch (err) {
     console.error("[bounces] no se pudieron revisar", err);
-    return "no disponible";
+    const e = err as { authenticationFailed?: boolean; responseText?: string; code?: string };
+    // Solo el tipo de fallo, sin datos de la cuenta.
+    if (/enable imap|imap.*(disabled|not enabled)/i.test(e.responseText ?? "")) return "no disponible: IMAP desactivado en Zoho";
+    if (e.authenticationFailed) return "no disponible: Zoho no acepta la clave";
+    return `no disponible: ${/^[A-Za-z_]{2,40}$/.test(e.code ?? "") ? e.code : "error"}`;
   }
 }
