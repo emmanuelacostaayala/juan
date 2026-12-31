@@ -19,6 +19,7 @@ import { logoutAdmin } from "@/app/actions/admin-auth";
 import { TEMPLATES, getTemplate } from "@/lib/newsletter-templates";
 import { personalize } from "@/lib/personalize";
 import type { NewsletterStats } from "@/lib/newsletter-stats";
+import EmeKey from "./EmeKey";
 
 const initial: PublishState = { ok: false };
 const initialWelcome: WelcomeState = { ok: false };
@@ -813,6 +814,7 @@ export default function AdminDashboard({
 
       <section className="admin__posts">
         <h2 className="admin__h2">Publicaciones</h2>
+        <EmeKey />
         {stuckState.error && <p className="admin__error" role="alert">{stuckState.error}</p>}
         {stuckState.ok && <p className="admin__success" role="status">Hecho.</p>}
         {posts.length === 0 ? (
