@@ -17,6 +17,8 @@ export type VideoGateState = {
   masked?: string;
   email?: string;
   unlocked?: boolean;
+  /* El correo se escribió a mano: no se dice si está suscrito o no. */
+  unsure?: boolean;
 };
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -49,6 +51,8 @@ async function sendCode(email: string): Promise<VideoGateState> {
  * antes de enseñar el vídeo, así que un enlace reenviado o un correo inventado
  * no sirven:
  * - step=link: viene del enlace personal del email → código a ese correo.
+ * - step=login: ya suscrito, escribe solo su correo → código si está suscrito.
+ *   La respuesta es la misma si no lo está, para no revelar quién recibe la newsletter.
  * - step=email: escribe su correo; si no está suscrito, se suscribe → código.
  * - step=code: escribe el código → se abre el vídeo en ese navegador.
  */
@@ -91,6 +95,13 @@ export async function unlockVideo(
   } catch (err) {
     console.error("[video] error al comprobar suscriptor", err);
     return { ok: false, error: "No se pudo comprobar. Inténtalo de nuevo en unos minutos." };
+  }
+  if (step === "login") {
+    if (active) {
+      const sent = await sendCode(email);
+      return sent.ok ? { ...sent, unsure: true } : sent;
+    }
+    return { ok: true, codeSent: true, unsure: true, email, masked: maskEmail(email) };
   }
   if (!active) {
     const res = await subscribeNewsletter(null, formData);
