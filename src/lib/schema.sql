@@ -75,3 +75,14 @@ CREATE TABLE IF NOT EXISTS newsletter_deliveries (
   PRIMARY KEY (post_id, email)
 );
 ALTER TABLE newsletter_posts ADD COLUMN IF NOT EXISTS delivery_log BOOLEAN NOT NULL DEFAULT false;
+
+-- Medición anónima de la newsletter (31-dic-2026): ver src/lib/newsletter-stats.ts
+ALTER TABLE newsletter_posts ADD COLUMN IF NOT EXISTS tracked BOOLEAN NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS newsletter_events (
+  post_id INTEGER NOT NULL,
+  reader TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  link TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (post_id, reader, kind, link)
+);

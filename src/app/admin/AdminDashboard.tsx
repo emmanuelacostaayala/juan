@@ -18,6 +18,7 @@ import { ZONES, formatBoth, utcToZonedParts, zonedToUtc } from "@/lib/schedule-t
 import { logoutAdmin } from "@/app/actions/admin-auth";
 import { TEMPLATES, getTemplate } from "@/lib/newsletter-templates";
 import { personalize } from "@/lib/personalize";
+import type { NewsletterStats } from "@/lib/newsletter-stats";
 
 const initial: PublishState = { ok: false };
 const initialWelcome: WelcomeState = { ok: false };
@@ -96,6 +97,7 @@ export default function AdminDashboard({
   email,
   subscribers,
   posts,
+  stats,
   welcome,
   welcomeSentAt,
   welcomeVersions,
@@ -103,6 +105,7 @@ export default function AdminDashboard({
   email: string;
   subscribers: number;
   posts: Post[];
+  stats: Record<number, NewsletterStats>;
   welcome: { subject: string; body: string };
   welcomeSentAt: string | null;
   welcomeVersions: { id: number; startsAt: string; subject: string; body: string }[];
@@ -162,6 +165,46 @@ export default function AdminDashboard({
   const scheduledPosts = posts
     .filter((p) => postStatus(p) === "scheduled")
     .sort((a, b) => new Date(a.scheduled_at!).getTime() - new Date(b.scheduled_at!).getTime());
+
+  // «Ver»: la publicación tal como llega al correo.
+  const [viewing, setViewing] = useState<Post | null>(null);
+  const [viewHtml, setViewHtml] = useState("");
+  const [viewError, setViewError] = useState<string | null>(null);
+  const [copied, setCopied] = useState(false);
+  const viewRef = useRef<HTMLDialogElement | null>(null);
+
+  async function openView(p: Post) {
+    setViewing(p);
+    setViewHtml("");
+    setViewError(null);
+    setCopied(false);
+    viewRef.current?.showModal();
+    try {
+      const res = await fetch("/api/admin/preview", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title: personalize(p.title, PREVIEW_PERSON),
+          body: personalize(p.body, PREVIEW_PERSON),
+          coverImageUrl: p.cover_image_url,
+        }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      setViewHtml((await res.json()).html ?? "");
+    } catch {
+      setViewError("No se ha podido abrir. Recarga la página; si te pide entrar, entra otra vez con el código.");
+    }
+  }
+
+  async function copyView() {
+    if (!viewing) return;
+    try {
+      await navigator.clipboard.writeText(`${viewing.title}\n\n${viewing.body}`);
+      setCopied(true);
+    } catch {
+      setViewError("El navegador no ha dejado copiar el texto.");
+    }
+  }
 
   function startEditing(p: Post) {
     setTemplateId("blank");
@@ -681,7 +724,7 @@ export default function AdminDashboard({
                 {state.scheduledAt
                   ? `Programada: saldrá el ${formatBoth(new Date(state.scheduledAt))}.`
                   : state.pending
-                    ? `Enviando: ya ha llegado a ${state.recipients ?? 0}. El resto sale solo en unos minutos.`
+                    ? `Enviando: ya ha llegado a ${state.recipients ?? 0}. El resto sale solo, 10 cada 15 minutos.`
                     : state.recipients
                     ? `Publicación enviada a ${state.recipients} suscriptor(es).`
                     : state.updated
@@ -784,15 +827,27 @@ export default function AdminDashboard({
                     {p.sent_at
                       ? `Enviado · ${new Date(p.sent_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })} (España) · ${p.recipients_count ?? 0} destinatarios`
                       : p.sending_started_at
-                        ? "Enviándose ahora…"
+                        ? `Enviándose por tandas de 10 cada 15 minutos · ${p.recipients_count ?? 0} enviados`
                         : p.scheduled_at
                           ? `Programada · ${formatBoth(new Date(p.scheduled_at))}`
                           : `Borrador · ${new Date(p.created_at).toLocaleString("es-ES", { timeZone: "Europe/Madrid" })} (España)`}
                   </p>
+                  {p.sent_at && (
+                    <p className="admin__item-meta">
+                      {stats[p.id]
+                        ? `Aperturas (aprox.): ${stats[p.id].opens} · Personas que han pulsado un enlace: ${stats[p.id].clicks}`
+                        : "Sin medición: se envió antes de activarla"}
+                    </p>
+                  )}
+                  {p.sent_at && (stats[p.id]?.links.length ?? 0) > 0 && (
+                    <p className="admin__item-meta">
+                      {stats[p.id].links.slice(0, 5).map((l) => `${l.link}: ${l.n}`).join(" · ")}
+                    </p>
+                  )}
                 </div>
                 <div className="admin__item-actions">
                   {postStatus(p) === "sending" &&
-                    Date.now() - new Date(p.sending_started_at!).getTime() > 3 * 60_000 && (
+                    Date.now() - new Date(p.sending_started_at!).getTime() > 30 * 60_000 && (
                     <form action={stuckAction} className="admin__item-actions">
                       <input type="hidden" name="id" value={p.id} />
                       <button type="submit" name="what" value="retry" className="admin__small-btn" disabled={stuckPending}>
@@ -803,6 +858,9 @@ export default function AdminDashboard({
                       </button>
                     </form>
                   )}
+                  <button type="button" className="admin__small-btn" onClick={() => openView(p)}>
+                    Ver
+                  </button>
                   {postStatus(p) === "draft" && (
                     <button type="button" className="admin__small-btn" onClick={() => startEditing(p)}>
                       Editar / programar
@@ -818,7 +876,60 @@ export default function AdminDashboard({
         )}
       </section>
 
+      <dialog
+        ref={viewRef}
+        className="admin__view"
+        aria-label="Publicación"
+        onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}
+        onClose={() => setViewing(null)}
+      >
+        <div className="admin__view-head">
+          <p className="admin__item-title">{viewing?.title}</p>
+          <div className="admin__item-actions">
+            <button type="button" className="admin__small-btn" onClick={copyView}>
+              {copied ? "Copiado" : "Copiar texto"}
+            </button>
+            <button type="button" className="admin__small-btn" onClick={() => viewRef.current?.close()}>
+              Cerrar
+            </button>
+          </div>
+        </div>
+        {viewError && <p className="admin__error" role="alert">{viewError}</p>}
+        {!viewError && !viewHtml && <p className="admin__empty">Abriendo…</p>}
+        {viewHtml && (
+          <iframe title="Publicación tal como llega al correo" srcDoc={viewHtml} className="admin__view-frame" sandbox="" />
+        )}
+      </dialog>
+
       <style jsx>{`
+        .admin__view {
+          width: min(760px, calc(100vw - 2rem));
+          height: min(860px, calc(100dvh - 2rem));
+          margin: auto;
+          padding: 0;
+          border: none;
+          border-radius: var(--radius-md);
+          background: var(--color-white);
+          color: var(--color-ink);
+        }
+        .admin__view[open] {
+          display: flex;
+          flex-direction: column;
+        }
+        .admin__view::backdrop { background: rgba(0,0,0,0.5); }
+        .admin__view-head {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          gap: 1rem;
+          padding: 1rem 1.25rem;
+          border-bottom: 1px solid rgba(0,0,0,0.1);
+        }
+        .admin__view-frame {
+          flex: 1;
+          width: 100%;
+          border: none;
+        }
         .admin {
           max-width: 1240px;
           margin: 0 auto;

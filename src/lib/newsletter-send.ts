@@ -6,6 +6,7 @@ import { renderNewsletterEmail } from "@/lib/newsletter-template";
 import { personalize } from "@/lib/personalize";
 import { ensureSubscriberNameColumn } from "@/lib/subscribers";
 import { videoAccessUrl } from "@/lib/video-access";
+import { ensureNewsletterStats, newTracking, type Tracking } from "@/lib/newsletter-stats";
 
 /*
  * Envío de la newsletter a todos los suscriptores activos, ahora o programado.
@@ -19,6 +20,11 @@ export const SITE = "https://juanandresromero.es";
 // email service (Resend/Postmark/SES) or Zoho Campaigns.
 // 2 s entre correos: los envíos en ráfaga de un dominio nuevo van a spam con más facilidad.
 export const SEND_DELAY_MS = 2000;
+
+// 31-dic-2026: Zoho bloqueó marketing@ por enviar 50 correos en dos minutos. La
+// newsletter sale por tandas; el aviso periódico (cada 15 min) sigue con el resto.
+const BATCH_MAX = 10;
+const BATCH_WINDOW_MINUTES = 14;
 
 export function sleep(ms: number) {
   return new Promise<void>((res) => setTimeout(res, ms));
@@ -38,6 +44,7 @@ export async function sendOne(
   title: string,
   body: string,
   coverImageUrl: string | null,
+  tracking?: Tracking,
 ): Promise<boolean> {
   const url = unsubUrl(sub.unsubscribe_token);
   const { html, text } = renderNewsletterEmail({
@@ -45,6 +52,7 @@ export async function sendOne(
     body,
     unsubscribeUrl: url,
     coverImageUrl,
+    tracking,
   });
   try {
     await mailer.sendMail({
@@ -140,6 +148,14 @@ export async function sendPost(postId: number, budgetMs: number): Promise<{ done
   if (!post) return { done: true, recipients: 0 };
   // Desde aquí cada correo queda apuntado: se puede retomar sin repetir.
   await sql`UPDATE newsletter_posts SET delivery_log = true WHERE id = ${postId}`;
+  // Si la medición falla, la newsletter sale igual, sin medir.
+  const tracked = await ensureNewsletterStats()
+    .then(() => sql`UPDATE newsletter_posts SET tracked = true WHERE id = ${postId}`)
+    .then(() => true)
+    .catch((err) => {
+      console.error("[newsletter-stats] envío sin medición", err);
+      return false;
+    });
 
   const pending = await sql<(Sub & { name: string | null; last_name: string | null })[]>`
     SELECT s.email, s.unsubscribe_token, s.name, s.last_name
@@ -150,16 +166,22 @@ export async function sendPost(postId: number, budgetMs: number): Promise<{ done
     ORDER BY s.id
   `;
 
+  const recent = await sql<{ n: number }[]>`
+    SELECT COUNT(*)::int AS n FROM newsletter_deliveries
+    WHERE sent_at > now() - make_interval(mins => ${BATCH_WINDOW_MINUTES})
+  `;
+  const allowed = Math.max(0, BATCH_MAX - (recent[0]?.n ?? 0));
+
   let finished = true;
   for (let i = 0; i < pending.length; i++) {
-    if (Date.now() - started > budgetMs) {
+    if (i >= allowed || Date.now() - started > budgetMs) {
       finished = false;
       break;
     }
     if (i > 0) await sleep(SEND_DELAY_MS);
     const s = pending[i];
     const who = { name: s.name, lastName: s.last_name, videoUrl: videoAccessUrl(s.email) };
-    const ok = await sendOne(s, personalize(post.title, who), personalize(post.body, who), post.cover_image_url);
+    const ok = await sendOne(s, personalize(post.title, who), personalize(post.body, who), post.cover_image_url, tracked ? newTracking(postId) : undefined);
     await sql`
       INSERT INTO newsletter_deliveries (post_id, email, ok)
       VALUES (${postId}, ${s.email}, ${ok})
@@ -176,7 +198,7 @@ export async function sendPost(postId: number, budgetMs: number): Promise<{ done
   const recipients = count[0]?.n ?? 0;
 
   if (!finished) {
-    // Deja la reserva caducada: el siguiente aviso (cada 5 min) sigue desde aquí.
+    // Deja la reserva caducada: el siguiente aviso sigue desde aquí.
     await sql`
       UPDATE newsletter_posts
       SET sending_started_at = now() - make_interval(secs => ${STALE_SECONDS + 10}),

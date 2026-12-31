@@ -3,6 +3,7 @@ import { getSession } from "@/lib/session";
 import { sql } from "@/lib/db";
 import { ensureScheduleColumns } from "@/lib/newsletter-send";
 import { getWelcomeMessage, getWelcomeSentToExistingAt, listWelcomeVersions } from "@/lib/welcome";
+import { getNewsletterStats } from "@/lib/newsletter-stats";
 import AdminDashboard from "./AdminDashboard";
 
 export const dynamic = "force-dynamic";
@@ -41,6 +42,7 @@ export default async function AdminPage() {
     LIMIT 30
   `;
 
+  const stats = await getNewsletterStats();
   const welcome = await getWelcomeMessage();
   const welcomeSentAt = await getWelcomeSentToExistingAt();
   const welcomeVersions = (await listWelcomeVersions()).map((v) => ({
@@ -55,6 +57,7 @@ export default async function AdminPage() {
       email={session.email}
       subscribers={subscribers}
       posts={posts}
+      stats={stats}
       welcome={welcome}
       welcomeSentAt={welcomeSentAt}
       welcomeVersions={welcomeVersions}
